@@ -31,9 +31,14 @@ set(ECS_ENGINE_FILES
 set(ECS_COMPONENT_FILES
     Component.h
     CameraComponent.h
+    CameraFollowerComponent.h
+    CameraShakeComponent.h
     CollisionComponent.h
+    GravityComponent.h
     InputComponent.h
     LocationComponent.h
+    MovementComponent.h
+    RespawnComponent.h
     ScoreComponent.h
     SpawnComponent.h
     SpriteComponent.h
@@ -82,3 +87,5 @@ target_link_libraries(ECSTest PRIVATE ECS)
 
 enable_warnings(ECS)
 enable_warnings(ECSTest)
+
+add_test(NAME ECSTest COMMAND ECSTest)
