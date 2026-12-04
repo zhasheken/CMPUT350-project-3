@@ -18,8 +18,8 @@ public:
     }
 
     // Captures current collision boxes in world space before movement for this frame.
-    tSystemReturn Run(EngineView<Components...>* engine) override {
-        EntityManager<Components...>& entities = engine->GetEntityManager();
+    tSystemReturn Run(EngineView<Components...>*, SceneView<Components...>* scene) override {
+        EntityManager<Components...>& entities = scene->GetEntityManager();
         ComponentStorage<CollisionComponent>& collisions =
             entities.template GetComponentStorage<CollisionComponent>();
 

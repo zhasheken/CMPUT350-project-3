@@ -26,8 +26,8 @@ public:
     }
 
     // Applies gravity, fall limits, fast-fall, and wall-slide limits for one frame.
-    tSystemReturn Run(EngineView<Components...>* engine) override {
-        EntityManager<Components...>& entities = engine->GetEntityManager();
+    tSystemReturn Run(EngineView<Components...>*, SceneView<Components...>* scene) override {
+        EntityManager<Components...>& entities = scene->GetEntityManager();
         ComponentStorage<GravityComponent>& gravities =
             entities.template GetComponentStorage<GravityComponent>();
 

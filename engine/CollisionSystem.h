@@ -162,10 +162,10 @@ public:
     }
 
     // Resolves dynamic collisions, star pairs, player collection, score, and feedback.
-    tSystemReturn Run(EngineView<Components...>* engine) override {
+    tSystemReturn Run(EngineView<Components...>* engine, SceneView<Components...>* scene) override {
         using namespace CollisionSystemDetail;
 
-        auto& entities = engine->GetEntityManager();
+        EntityManager<Components...>& entities = scene->GetEntityManager();
         std::vector<EntityID> staticEntities;
         std::vector<EntityID> stars;
         std::vector<EntityID> players;
