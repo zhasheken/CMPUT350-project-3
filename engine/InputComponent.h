@@ -1,21 +1,23 @@
 #pragma once
 
 #include <bitset>
-#include <unordered_map>
 
-#include "MathUtil.h"
-#include <SFML/Graphics/Sprite.hpp>
-#include <SFML/Graphics/Texture.hpp>
-#include <SFML/Window/Keyboard.hpp>
+#include "Entity.h"
+#include "Keyboard.h"
 
 namespace ECSEngine {
 
 struct InputComponent {
-    InputComponent(EntityID whichEntity) : entity(whichEntity), lastDash(0) {}
-    EntityID entity;
-    int lastDash;
-    std::bitset<sf::Keyboard::ScancodeCount> keydown;
-    std::bitset<sf::Keyboard::ScancodeCount> lastKeydown;
+    // Associates the input state with its player entity.
+    InputComponent(EntityID whichEntity) : entity(whichEntity) {}
+    EntityID entity{};
+    int lastDash{};
+    bool wallSliding{};
+    int lastHorizontalPress{};  // -1 left, 1 right
+    int wallCoyote{};           // frames wall jump still allowed
+    int wallSide{};             // -1 wall on left, 1 right
+    std::bitset<Key::ScanCount> keydown{};
+    std::bitset<Key::ScanCount> lastKeydown{};
 };
 
 }  // namespace ECSEngine

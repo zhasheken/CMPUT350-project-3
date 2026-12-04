@@ -1,34 +1,316 @@
 #include <fstream>
+#include <iostream>
+#include <memory>
+#include <string>
+#include <unordered_map>
 
+#include "CameraComponent.h"
+#include "CameraFollowerComponent.h"
+#include "CameraShakeComponent.h"
 #include "CameraSystem.h"
 #include "CollisionComponent.h"
 #include "CollisionLateSystem.h"
 #include "CollisionSystem.h"
 #include "ECSEngine.h"
-#include "EntityManager.h"
+#include "GravityComponent.h"
 #include "GravitySystem.h"
 #include "InputComponent.h"
 #include "InputSystem.h"
 #include "LocationComponent.h"
-#include "MathUtil.h"
+#include "MovementComponent.h"
 #include "MovementSystem.h"
+#include "RespawnComponent.h"
 #include "ScoreComponent.h"
 #include "ScoreSystem.h"
 #include "SpawnComponent.h"
 #include "SpawnSystem.h"
 #include "SpriteComponent.h"
-#include "SpriteManager.h"
 #include "SpriteSystem.h"
 
 std::string gResourcePath = "../assets/";
-#define COMPONENTS                                                                             \
-    ECSEngine::LocationComponent, ECSEngine::MovementComponent, ECSEngine::CollisionComponent, \
-        ECSEngine::SpriteComponent, ECSEngine::SpawnComponent, ECSEngine::CameraComponent,     \
-        ECSEngine::CameraFollower, ECSEngine::InputComponent, ECSEngine::GravityComponent,     \
-        ECSEngine::CameraShake, ECSEngine::ScoreComponent, ECSEngine::RespawnComponent
+#define COMPONENTS                                                                               \
+    ECSEngine::LocationComponent, ECSEngine::MovementComponent, ECSEngine::CollisionComponent,   \
+        ECSEngine::SpriteComponent, ECSEngine::SpawnComponent, ECSEngine::CameraComponent,       \
+        ECSEngine::CameraFollowerComponent, ECSEngine::InputComponent,                           \
+        ECSEngine::GravityComponent, ECSEngine::CameraShakeComponent, ECSEngine::ScoreComponent, \
+        ECSEngine::RespawnComponent
 using Engine = ECSEngine::ECSEngine<COMPONENTS>;
 
-void LoadMap(Engine& engine, const std::string& path, const std::string& file) {}
+// every sound the game plays
+void LoadSounds(Engine& engine) {
+    engine.GetSoundManager().RegisterSound(gResourcePath + "footstep_grass_003.ogg", "land");
+    engine.GetSoundManager().RegisterSound(gResourcePath + "sfx_gem.ogg", "star");
+    engine.GetSoundManager().RegisterSound(gResourcePath + "sfx_jump.ogg", "jump");
+    engine.GetSoundManager().RegisterSound(gResourcePath + "footstep_snow_001.ogg", "wallSlide");
+    engine.GetSoundManager().RegisterSound(gResourcePath + "error_008.ogg", "spike");
+}
+
+// place an entity with a sprite
+void AddWorldLocationAndSprite(Engine& engine, ECSEngine::EntityID entity, float x, float y,
+                               ECSEngine::SpriteID spriteID, float width, float height) {
+    ECSEngine::EntityManager<COMPONENTS>& entities = engine.GetEntityManager();
+
+    // top-left corner in the world
+    ECSEngine::LocationComponent location;
+    location.loc.x = x;
+    location.loc.y = y;
+    entities.AddComponent(entity, location);
+
+    // sprite drawn in world space
+    ECSEngine::SpriteComponent sprite;
+    sprite.textureID = spriteID;
+    sprite.bounds.width = width;
+    sprite.bounds.height = height;
+    sprite.worldSpace = true;
+    entities.AddComponent(entity, sprite);
+}
+
+// make an entity solid
+void AddSolidObstacleCollision(Engine& engine, ECSEngine::EntityID entity,
+                               const ECSEngine::Rect& box) {
+    ECSEngine::CollisionComponent collision;
+    collision.staticEntity = 1;
+    collision.collisionBox = box;
+    engine.GetEntityManager().AddComponent(entity, collision);
+}
+
+// make an entity spawn stars
+void AddStarSpawn(Engine& engine, ECSEngine::EntityID entity, const std::string& resourcePath) {
+    // star sprite in the sheet
+    ECSEngine::Rect starSource{ECSEngine::Point2D(640, 320), 64, 64};
+
+    ECSEngine::SpawnComponent spawn;
+    spawn.entityID = entity;
+    spawn.spawnType = "star";
+    spawn.spawnTextureID = engine.GetSpriteManager().RegisterTexture(
+        resourcePath + "spritesheet-tiles-default.png", starSource);
+
+    // spawn timing in frames
+    spawn.timeToNextSpawn = 60;
+    spawn.timeBetweenSpawns = 60;
+    spawn.totalSpawns = 20;
+    engine.GetEntityManager().AddComponent(entity, spawn);
+}
+
+// build entities from a map file
+void LoadMap(Engine& engine, const std::string& resourcePath, const std::string& mapFile) {
+    ECSEngine::SpriteManager& spriteManager = engine.GetSpriteManager();
+    ECSEngine::EntityManager<COMPONENTS>& entities = engine.GetEntityManager();
+
+    // open the map file
+    std::ifstream file(resourcePath + mapFile);
+    if (!file) {
+        std::cerr << "Could not open map: " << resourcePath + mapFile << "\n";
+        return;
+    }
+
+    // read the dictionary type
+    std::string word;
+    int dictionaryType = 0;
+    file >> word >> dictionaryType;
+
+    // read sprites until "map"
+    std::unordered_map<char, ECSEngine::SpriteID> spriteIDs;
+    std::unordered_map<char, ECSEngine::Rect> boundingBoxes;
+    while (file >> word && word != "map") {
+        char symbol = word[0];
+
+        // sheet name and sprite rectangle
+        std::string texturePath;
+        ECSEngine::Rect source{};
+        file >> texturePath;
+        file >> source.topLeft.x;
+        file >> source.topLeft.y;
+        file >> source.width;
+        file >> source.height;
+
+        // remember the sprite for this character
+        spriteIDs[symbol] = spriteManager.RegisterTexture(resourcePath + texturePath, source);
+
+        // type 2 adds a bounding box
+        if (dictionaryType == 2) {
+            ECSEngine::Rect box{};
+            file >> box.topLeft.x;
+            file >> box.topLeft.y;
+            file >> box.width;
+            file >> box.height;
+            boundingBoxes[symbol] = box;
+        }
+    }
+
+    // read origin, tile and size
+    float originX = 0;
+    float originY = 0;
+    float tileWidth = 0;
+    float tileHeight = 0;
+    int gridWidth = 0;
+    int gridHeight = 0;
+    file >> word >> originX >> originY;
+    file >> word >> tileWidth >> tileHeight;
+    file >> word >> gridWidth >> gridHeight;
+
+    // stop if the header failed
+    if (!file) {
+        std::cerr << "Could not read map header: " << resourcePath + mapFile << "\n";
+        return;
+    }
+
+    // one entity per tile
+    for (int row = 0; row < gridHeight; row++) {
+        // one row of characters
+        std::string line;
+        file >> line;
+
+        for (int column = 0; column < gridWidth; column++) {
+            char symbol = line[column];
+
+            // skip characters without sprites
+            if (spriteIDs.count(symbol) == 0) {
+                continue;
+            }
+
+            // place the tile in the world
+            ECSEngine::EntityID tile = entities.CreateEntity("tile");
+            float x = originX + column * tileWidth;
+            float y = originY + row * tileHeight;
+            AddWorldLocationAndSprite(engine, tile, x, y, spriteIDs[symbol], tileWidth, tileHeight);
+
+            // dictionary 2 tiles are solid
+            if (dictionaryType == 2) {
+                AddSolidObstacleCollision(engine, tile, boundingBoxes[symbol]);
+            }
+
+            // spikes hurt the player
+            if (dictionaryType == 2 && symbol == 'x') {
+                entities.GetComponent<ECSEngine::CollisionComponent>(tile).doesDamage = 1;
+            }
+
+            // spawners create stars
+            if (symbol == 'S') {
+                AddStarSpawn(engine, tile, resourcePath);
+            }
+        }
+    }
+}
+
+// player with all its components
+ECSEngine::EntityID SetupPlayer(Engine& engine) {
+    ECSEngine::EntityManager<COMPONENTS>& entities = engine.GetEntityManager();
+    ECSEngine::EntityID player = entities.CreateEntity("player");
+
+    // first character in the sheet
+    ECSEngine::Rect playerSource{ECSEngine::Point2D(0, 0), 128, 128};
+    ECSEngine::SpriteID playerSprite = engine.GetSpriteManager().RegisterTexture(
+        gResourcePath + "spritesheet-characters-default.png", playerSource);
+    AddWorldLocationAndSprite(engine, player, 13 * 64, 4 * 64, playerSprite, 64, 64);
+
+    // box around the body only
+    ECSEngine::CollisionComponent playerCollision;
+    playerCollision.collisionBox = ECSEngine::Rect{ECSEngine::Point2D(14, 15), 36, 48};
+    entities.AddComponent(player, playerCollision);
+
+    ECSEngine::MovementComponent playerMovement;
+    entities.AddComponent(player, playerMovement);
+
+    ECSEngine::InputComponent playerInput(player);
+    entities.AddComponent(player, playerInput);
+
+    ECSEngine::GravityComponent playerGravity(ECSEngine::Point2D(0.0f, 0.7f));
+    entities.AddComponent(player, playerGravity);
+
+    // respawn where the player starts
+    ECSEngine::RespawnComponent playerRespawn;
+    playerRespawn.loc = entities.GetComponent<ECSEngine::LocationComponent>(player).loc;
+    entities.AddComponent(player, playerRespawn);
+
+    return player;
+}
+
+// place a star that stays still
+void AddCollectableStar(Engine& engine, float x, float y, const std::string& resourcePath) {
+    ECSEngine::EntityManager<COMPONENTS>& entities = engine.GetEntityManager();
+    ECSEngine::EntityID star = entities.CreateEntity("star");
+
+    // star sprite in the sheet
+    ECSEngine::Rect starSource{ECSEngine::Point2D(640, 320), 64, 64};
+    ECSEngine::SpriteID starSprite = engine.GetSpriteManager().RegisterTexture(
+        resourcePath + "spritesheet-tiles-default.png", starSource);
+    AddWorldLocationAndSprite(engine, star, x, y, starSprite, 64, 64);
+
+    // collectable but not moving
+    ECSEngine::CollisionComponent starCollision;
+    starCollision.collisionBox = ECSEngine::Rect{ECSEngine::Point2D(0, 0), 64, 64};
+    entities.AddComponent(star, starCollision);
+
+    ECSEngine::MovementComponent starMovement;
+    entities.AddComponent(star, starMovement);
+}
+
+// load the 0 to 9 sprites
+void RegisterDigitSprites(Engine& engine, ECSEngine::ScoreComponent& score) {
+    for (int digit = 0; digit < 10; digit++) {
+        // digits run upward from 0
+        ECSEngine::Rect digitSpriteRect{ECSEngine::Point2D(832, 832 - digit * 64), 64, 64};
+        score.digitTextureID[digit] = engine.GetSpriteManager().RegisterTexture(
+            gResourcePath + "spritesheet-tiles-default.png", digitSpriteRect);
+    }
+}
+
+// one digit fixed on screen
+ECSEngine::EntityID CreateDigitDisplay(Engine& engine, float x, float y,
+                                       ECSEngine::SpriteID startingDigitSprite) {
+    ECSEngine::EntityManager<COMPONENTS>& entities = engine.GetEntityManager();
+    ECSEngine::EntityID digitDisplayID = entities.CreateEntity("digit");
+
+    ECSEngine::LocationComponent digitLocation;
+    digitLocation.loc.x = x;
+    digitLocation.loc.y = y;
+    entities.AddComponent(digitDisplayID, digitLocation);
+
+    // screen space ignores the camera
+    ECSEngine::SpriteComponent digitDisplaySprite;
+    digitDisplaySprite.textureID = startingDigitSprite;
+    digitDisplaySprite.bounds.width = 48;
+    digitDisplaySprite.bounds.height = 48;
+    digitDisplaySprite.worldSpace = false;
+    entities.AddComponent(digitDisplayID, digitDisplaySprite);
+
+    return digitDisplayID;
+}
+
+// score entity and its digits
+void CreateScoreDisplay(Engine& engine) {
+    ECSEngine::EntityManager<COMPONENTS>& entities = engine.GetEntityManager();
+    ECSEngine::ScoreComponent score;
+    RegisterDigitSprites(engine, score);
+
+    // three digits in the top-left
+    for (int digitIndex = 0; digitIndex < 3; digitIndex++) {
+        float digitX = 16 + digitIndex * 30;
+        score.digitID[digitIndex] = CreateDigitDisplay(engine, digitX, 16, score.digitTextureID[0]);
+    }
+
+    ECSEngine::EntityID scoreEntity = entities.CreateEntity("score");
+    entities.AddComponent(scoreEntity, score);
+}
+
+// camera that follows the player
+void HandleCamera(Engine& engine, ECSEngine::EntityID player) {
+    ECSEngine::EntityManager<COMPONENTS>& entities = engine.GetEntityManager();
+    ECSEngine::EntityID camera = entities.CreateEntity("camera");
+
+    // start on the current view
+    ECSEngine::CameraComponent cameraComponent;
+    cameraComponent.position = ECSEngine::Point2D(512, 384);
+    cameraComponent.worldUnitsPerPixel = 1.0f;
+    cameraComponent.speed = 0.1f;
+    entities.AddComponent(camera, cameraComponent);
+
+    // follow the player
+    ECSEngine::CameraFollowerComponent follower;
+    follower.entityID = player;
+    entities.AddComponent(camera, follower);
+}
 
 int main(int argc, char* argv[]) {
     if (argc >= 3 && argv[1] == std::string("-path")) {
@@ -41,14 +323,24 @@ int main(int argc, char* argv[]) {
     Engine engine(1024, 768, "Test Engine");
 
     // Load sounds
+    LoadSounds(engine);
 
     // Load maps
+    LoadMap(engine, gResourcePath, "sky.map");
+    LoadMap(engine, gResourcePath, "world.map");
 
     // Place player
+    ECSEngine::EntityID player = SetupPlayer(engine);
+
+    // star past the last wall
+    // right of column 53, wall middle
+    AddCollectableStar(engine, 54 * 64, 5 * 64, gResourcePath);
 
     // Setup score component
+    CreateScoreDisplay(engine);
 
     // Setup Camera
+    HandleCamera(engine, player);
 
     // Add all systems
     auto& sm = engine.GetSystemManager();
