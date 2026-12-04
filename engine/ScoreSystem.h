@@ -30,8 +30,8 @@ public:
     }
 
     // Updates the three digit sprites for every score component.
-    tSystemReturn Run(EngineView<Components...>* engine) override {
-        EntityManager<Components...>& entities = engine->GetEntityManager();
+    tSystemReturn Run(EngineView<Components...>*, SceneView<Components...>* scene) override {
+        EntityManager<Components...>& entities = scene->GetEntityManager();
         ComponentStorage<ScoreComponent>& scores =
             entities.template GetComponentStorage<ScoreComponent>();
 

@@ -79,10 +79,10 @@ public:
     }
 
     // Applies movement, jump, wall-jump, dash, and wall-slide input for one frame.
-    tSystemReturn Run(EngineView<Components...>* engine) override {
+    tSystemReturn Run(EngineView<Components...>* engine, SceneView<Components...>* scene) override {
         using namespace InputSystemDetail;
 
-        auto& entities = engine->GetEntityManager();
+        EntityManager<Components...>& entities = scene->GetEntityManager();
         for (const Entity& entity : entities) {
             const EntityID id = entity.GetID();
             if (!entities.IsEntityIDValid(id) ||

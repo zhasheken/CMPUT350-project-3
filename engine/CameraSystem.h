@@ -10,6 +10,7 @@
 #include "EntityManager.h"
 #include "LocationComponent.h"
 #include "SystemManager.h"
+#include "WindowManager.h"
 
 namespace ECSEngine {
 
@@ -78,11 +79,11 @@ public:
     }
 
     // Tracks camera targets and advances any active shake for one frame.
-    tSystemReturn Run(EngineView<Components...>* engine) override {
+    tSystemReturn Run(EngineView<Components...>*, SceneView<Components...>* scene) override {
         using namespace CameraSystemDetail;
 
-        auto& entities = engine->GetEntityManager();
-        auto& windowManager = engine->GetWindowManager();
+        EntityManager<Components...>& entities = scene->GetEntityManager();
+        WindowManager& windowManager = scene->GetWindowManager();
         const Rect windowBounds = windowManager.GetWindowBounds();
         const float screenWidth = windowBounds.width;
 

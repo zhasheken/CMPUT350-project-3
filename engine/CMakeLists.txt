@@ -26,6 +26,7 @@ set(ECS_ENGINE_FILES
     Entity.h
     MathUtil.h
     Keyboard.h
+    Scene.h
 )
 
 set(ECS_COMPONENT_FILES
@@ -54,10 +55,13 @@ set(ECS_SYSTEM_FILES
     MovementSystem.h
     GravitySystem.h
     InputSystem.h
+    EventSystem.h
+    DebugDrawSystem.h
 )
 
 set(ECS_MANAGER_FILES
     EntityManager.h
+    ShaderManager.h ShaderManager.cpp
     SoundManager.h SoundManager.cpp
     SpriteManager.h SpriteManager.cpp
     SystemManager.h
