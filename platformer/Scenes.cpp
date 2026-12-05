@@ -5,6 +5,7 @@
 #include "EventSystem.h"
 #include "MenuSystem.h"
 #include "SpriteSystem.h"
+#include "TextSystem.h"
 
 std::shared_ptr<Scene> MakePauseScene(ECSEngine::EngineView<COMPONENTS>& engine) {
     const float kBoxWidth = 576.0f;
@@ -35,9 +36,24 @@ std::shared_ptr<Scene> MakePauseScene(ECSEngine::EngineView<COMPONENTS>& engine)
     sprite.worldSpace = false;
     entities.AddComponent(box, sprite);
 
+    // title in the box center
+    ECSEngine::EntityID title = entities.CreateEntity("pauseTitle");
+    ECSEngine::LocationComponent titleLocation;
+    titleLocation.loc.x = window.width / 2.0f;
+    titleLocation.loc.y = window.height / 2.0f;
+    entities.AddComponent(title, titleLocation);
+
+    ECSEngine::TextComponent text;
+    text.text = "PAUSED";
+    text.fontName = "future";
+    text.size = 72;
+    text.color = sf::Color::Black;
+    entities.AddComponent(title, text);
+
     ECSEngine::SystemManager<COMPONENTS>& systems = pause->GetSystemManager();
     systems.AddSystem(std::make_unique<ECSEngine::EventSystem<COMPONENTS>>());
     systems.AddSystem(std::make_unique<MenuSystem>(kInPause));
     systems.AddSystem(std::make_unique<ECSEngine::SpriteSystem<COMPONENTS>>());
+    systems.AddSystem(std::make_unique<ECSEngine::TextSystem<COMPONENTS>>());
     return pause;
 }

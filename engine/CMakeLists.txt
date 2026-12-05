@@ -43,6 +43,7 @@ set(ECS_COMPONENT_FILES
     ScoreComponent.h
     SpawnComponent.h
     SpriteComponent.h
+    TextComponent.h
 )
 
 set(ECS_SYSTEM_FILES
@@ -57,10 +58,12 @@ set(ECS_SYSTEM_FILES
     InputSystem.h
     EventSystem.h
     DebugDrawSystem.h
+    TextSystem.h
 )
 
 set(ECS_MANAGER_FILES
     EntityManager.h
+    FontManager.h FontManager.cpp
     ShaderManager.h ShaderManager.cpp
     SoundManager.h SoundManager.cpp
     SpriteManager.h SpriteManager.cpp

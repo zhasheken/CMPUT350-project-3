@@ -18,13 +18,14 @@
 #include "ScoreComponent.h"
 #include "SpawnComponent.h"
 #include "SpriteComponent.h"
+#include "TextComponent.h"
 
 #define COMPONENTS                                                                               \
     ECSEngine::LocationComponent, ECSEngine::MovementComponent, ECSEngine::CollisionComponent,   \
         ECSEngine::SpriteComponent, ECSEngine::SpawnComponent, ECSEngine::CameraComponent,       \
         ECSEngine::CameraFollowerComponent, ECSEngine::InputComponent,                           \
         ECSEngine::GravityComponent, ECSEngine::CameraShakeComponent, ECSEngine::ScoreComponent, \
-        ECSEngine::RespawnComponent
+        ECSEngine::RespawnComponent, ECSEngine::TextComponent
 using Engine = ECSEngine::ECSEngine<COMPONENTS>;
 using Scene = ECSEngine::SceneView<COMPONENTS>;
 

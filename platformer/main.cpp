@@ -326,6 +326,9 @@ int main(int argc, char* argv[]) {
     // Load sounds
     LoadSounds(engine);
 
+    // font for all game text
+    engine.GetFontManager().RegisterFont(gResourcePath + "fonts/kenney-future.ttf", "future");
+
     // gameplay runs in one scene
     std::shared_ptr<Scene> gameplay = engine.MakeScene();
     Scene& scene = *gameplay;
