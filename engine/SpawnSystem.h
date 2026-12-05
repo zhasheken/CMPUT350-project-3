@@ -114,8 +114,8 @@ public:
     }
 
     // Counts down active spawners and creates queued stars for one frame.
-    tSystemReturn Run(EngineView<Components...>* engine) override {
-        auto& entities = engine->GetEntityManager();
+    tSystemReturn Run(EngineView<Components...>* engine, SceneView<Components...>* scene) override {
+        EntityManager<Components...>& entities = scene->GetEntityManager();
         auto& spriteManager = engine->GetSpriteManager();
         auto& spawnStorage = entities.template GetComponentStorage<SpawnComponent>();
         std::vector<SpawnSystemDetail::SpawnRequest> pending;

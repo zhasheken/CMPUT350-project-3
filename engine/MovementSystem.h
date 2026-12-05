@@ -17,8 +17,8 @@ public:
     }
 
     // Advances each entity with movement by its per-frame velocity.
-    tSystemReturn Run(EngineView<Components...>* engine) override {
-        EntityManager<Components...>& entities = engine->GetEntityManager();
+    tSystemReturn Run(EngineView<Components...>*, SceneView<Components...>* scene) override {
+        EntityManager<Components...>& entities = scene->GetEntityManager();
         ComponentStorage<MovementComponent>& movements =
             entities.template GetComponentStorage<MovementComponent>();
 

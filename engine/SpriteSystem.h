@@ -20,11 +20,14 @@ public:
         return name;
     }
 
+    // draws without changing any state
+    bool IsDrawSystem() const override { return true; }
+
     // Draws registered sprites in storage order, transforming world-space sprites via the camera.
-    tSystemReturn Run(EngineView<Components...>* engine) override {
-        EntityManager<Components...>& entities = engine->GetEntityManager();
+    tSystemReturn Run(EngineView<Components...>* engine, SceneView<Components...>* scene) override {
+        EntityManager<Components...>& entities = scene->GetEntityManager();
         SpriteManager& spriteManager = engine->GetSpriteManager();
-        WindowManager& windowManager = engine->GetWindowManager();
+        WindowManager& windowManager = scene->GetWindowManager();
         std::shared_ptr<sf::RenderWindow> window = windowManager.GetWindow();
         ComponentStorage<SpriteComponent>& sprites =
             entities.template GetComponentStorage<SpriteComponent>();
