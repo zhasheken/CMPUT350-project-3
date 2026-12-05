@@ -20,6 +20,9 @@ public:
         return name;
     }
 
+    // draws without changing any state
+    bool IsDrawSystem() const override { return true; }
+
     // Draws registered sprites in storage order, transforming world-space sprites via the camera.
     tSystemReturn Run(EngineView<Components...>* engine, SceneView<Components...>* scene) override {
         EntityManager<Components...>& entities = scene->GetEntityManager();

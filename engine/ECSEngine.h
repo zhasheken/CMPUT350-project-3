@@ -7,6 +7,7 @@
 #include "CollisionComponent.h"
 #include "Entity.h"
 #include "EntityManager.h"
+#include "FontManager.h"
 #include "InputComponent.h"
 #include "Keyboard.h"
 #include "LocationComponent.h"
@@ -29,6 +30,9 @@ public:
 
     // Returns an engine-owned manager; references remain valid while the engine is alive.
     virtual SpriteManager& GetSpriteManager() = 0;
+
+    // returns the engine font manager
+    virtual FontManager& GetFontManager() = 0;
 
     // returns the top scene
     virtual std::shared_ptr<SceneView<Components...>> GetScene() = 0;
@@ -61,6 +65,9 @@ public:
     // Returns the engine-owned sprite manager; valid while this engine exists.
     SpriteManager& GetSpriteManager() override { return mSpriteManager; }
 
+    // returns the engine font manager
+    FontManager& GetFontManager() override { return mFontManager; }
+
 	std::shared_ptr<SceneView<Components...>> GetScene() override
 	{
 		return mScenes.back();
@@ -82,6 +89,7 @@ public:
 private:
     SpriteManager mSpriteManager;
     SoundManager mSoundManager;
+    FontManager mFontManager;
     WindowManager mWindowManager;
 
     // top scene is at the back
@@ -116,6 +124,13 @@ void ECSEngine<Components...>::Run() {
         window->clear();
 
         std::shared_ptr<SceneView<Components...>> scene = GetScene();
+
+        // draw the frozen scene below
+        if (scene->DrawsSceneBelow() && mScenes.size() > 1) {
+            std::shared_ptr<SceneView<Components...>> below = mScenes[mScenes.size() - 2];
+            below->GetSystemManager().RunDrawSystems(this, below.get());
+        }
+
         if (scene->DoOneFrame(this) == kSceneDone) {
             PopScene(); 
         }

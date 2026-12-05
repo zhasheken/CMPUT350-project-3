@@ -19,11 +19,13 @@
 #include "InputComponent.h"
 #include "InputSystem.h"
 #include "LocationComponent.h"
+#include "MenuSystem.h"
 #include "MovementComponent.h"
 #include "MovementSystem.h"
 #include "RespawnComponent.h"
 #include "Scene.h"
 #include "ScoreComponent.h"
+#include "Scenes.h"
 #include "ScoreSystem.h"
 #include "SpawnComponent.h"
 #include "SpawnSystem.h"
@@ -31,14 +33,6 @@
 #include "SpriteSystem.h"
 
 std::string gResourcePath = "../assets/";
-#define COMPONENTS                                                                               \
-    ECSEngine::LocationComponent, ECSEngine::MovementComponent, ECSEngine::CollisionComponent,   \
-        ECSEngine::SpriteComponent, ECSEngine::SpawnComponent, ECSEngine::CameraComponent,       \
-        ECSEngine::CameraFollowerComponent, ECSEngine::InputComponent,                           \
-        ECSEngine::GravityComponent, ECSEngine::CameraShakeComponent, ECSEngine::ScoreComponent, \
-        ECSEngine::RespawnComponent
-using Engine = ECSEngine::ECSEngine<COMPONENTS>;
-using Scene = ECSEngine::SceneView<COMPONENTS>;
 
 // every sound the game plays
 void LoadSounds(Engine& engine) {
@@ -82,7 +76,7 @@ void AddSolidObstacleCollision(Scene& scene, ECSEngine::EntityID entity,
 void AddStarSpawn(Engine& engine, Scene& scene, ECSEngine::EntityID entity,
                   const std::string& resourcePath) {
     // star sprite in the sheet
-    ECSEngine::Rect starSource{ECSEngine::Point2D(640, 320), 64, 64};
+    ECSEngine::Rect starSource{ECSEngine::Point2D(195, 455), 64, 64};
 
     ECSEngine::SpawnComponent spawn;
     spawn.entityID = entity;
@@ -204,8 +198,8 @@ ECSEngine::EntityID SetupPlayer(Engine& engine, Scene& scene) {
     ECSEngine::EntityManager<COMPONENTS>& entities = scene.GetEntityManager();
     ECSEngine::EntityID player = entities.CreateEntity("player");
 
-    // first character in the sheet
-    ECSEngine::Rect playerSource{ECSEngine::Point2D(0, 0), 128, 128};
+    // yellow character in the sheet
+    ECSEngine::Rect playerSource{ECSEngine::Point2D(258, 774), 128, 128};
     ECSEngine::SpriteID playerSprite = engine.GetSpriteManager().RegisterTexture(
         gResourcePath + "spritesheet-characters-default.png", playerSource);
     AddWorldLocationAndSprite(scene, player, 13 * 64, 4 * 64, playerSprite, 64, 64);
@@ -239,7 +233,7 @@ void AddCollectableStar(Engine& engine, Scene& scene, float x, float y,
     ECSEngine::EntityID star = entities.CreateEntity("star");
 
     // star sprite in the sheet
-    ECSEngine::Rect starSource{ECSEngine::Point2D(640, 320), 64, 64};
+    ECSEngine::Rect starSource{ECSEngine::Point2D(195, 455), 64, 64};
     ECSEngine::SpriteID starSprite = engine.GetSpriteManager().RegisterTexture(
         resourcePath + "spritesheet-tiles-default.png", starSource);
     AddWorldLocationAndSprite(scene, star, x, y, starSprite, 64, 64);
@@ -256,8 +250,17 @@ void AddCollectableStar(Engine& engine, Scene& scene, float x, float y,
 // load the 0 to 9 sprites
 void RegisterDigitSprites(Engine& engine, ECSEngine::ScoreComponent& score) {
     for (int digit = 0; digit < 10; digit++) {
-        // digits run upward from 0
-        ECSEngine::Rect digitSpriteRect{ECSEngine::Point2D(832, 832 - digit * 64), 64, 64};
+        // digits 0 to 4 on one row
+        int digitX = 845 + digit * 65;
+        int digitY = 195;
+
+        // digits 5 to 9 on next row
+        if (digit >= 5) {
+            digitX = (digit - 5) * 65;
+            digitY = 260;
+        }
+
+        ECSEngine::Rect digitSpriteRect{ECSEngine::Point2D(digitX, digitY), 64, 64};
         score.digitTextureID[digit] = engine.GetSpriteManager().RegisterTexture(
             gResourcePath + "spritesheet-tiles-default.png", digitSpriteRect);
     }
@@ -332,6 +335,9 @@ int main(int argc, char* argv[]) {
     // Load sounds
     LoadSounds(engine);
 
+    // font for all game text
+    engine.GetFontManager().RegisterFont(gResourcePath + "fonts/kenney-future.ttf", "future");
+
     // gameplay runs in one scene
     std::shared_ptr<Scene> gameplay = engine.MakeScene();
     Scene& scene = *gameplay;
@@ -356,6 +362,7 @@ int main(int argc, char* argv[]) {
     // Add all systems
     ECSEngine::SystemManager<COMPONENTS>& sm = scene.GetSystemManager();
     sm.AddSystem(std::make_unique<ECSEngine::EventSystem<COMPONENTS>>());
+    sm.AddSystem(std::make_unique<MenuSystem>(kInGame));
     sm.AddSystem(std::make_unique<ECSEngine::CollisionLateSystem<COMPONENTS>>());
     sm.AddSystem(std::make_unique<ECSEngine::InputSystem<COMPONENTS>>());
     sm.AddSystem(std::make_unique<ECSEngine::GravitySystem<COMPONENTS>>());
