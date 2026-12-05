@@ -19,11 +19,13 @@
 #include "InputComponent.h"
 #include "InputSystem.h"
 #include "LocationComponent.h"
+#include "MenuSystem.h"
 #include "MovementComponent.h"
 #include "MovementSystem.h"
 #include "RespawnComponent.h"
 #include "Scene.h"
 #include "ScoreComponent.h"
+#include "Scenes.h"
 #include "ScoreSystem.h"
 #include "SpawnComponent.h"
 #include "SpawnSystem.h"
@@ -31,14 +33,6 @@
 #include "SpriteSystem.h"
 
 std::string gResourcePath = "../assets/";
-#define COMPONENTS                                                                               \
-    ECSEngine::LocationComponent, ECSEngine::MovementComponent, ECSEngine::CollisionComponent,   \
-        ECSEngine::SpriteComponent, ECSEngine::SpawnComponent, ECSEngine::CameraComponent,       \
-        ECSEngine::CameraFollowerComponent, ECSEngine::InputComponent,                           \
-        ECSEngine::GravityComponent, ECSEngine::CameraShakeComponent, ECSEngine::ScoreComponent, \
-        ECSEngine::RespawnComponent
-using Engine = ECSEngine::ECSEngine<COMPONENTS>;
-using Scene = ECSEngine::SceneView<COMPONENTS>;
 
 // every sound the game plays
 void LoadSounds(Engine& engine) {
@@ -356,6 +350,7 @@ int main(int argc, char* argv[]) {
     // Add all systems
     ECSEngine::SystemManager<COMPONENTS>& sm = scene.GetSystemManager();
     sm.AddSystem(std::make_unique<ECSEngine::EventSystem<COMPONENTS>>());
+    sm.AddSystem(std::make_unique<MenuSystem>(kInGame));
     sm.AddSystem(std::make_unique<ECSEngine::CollisionLateSystem<COMPONENTS>>());
     sm.AddSystem(std::make_unique<ECSEngine::InputSystem<COMPONENTS>>());
     sm.AddSystem(std::make_unique<ECSEngine::GravitySystem<COMPONENTS>>());

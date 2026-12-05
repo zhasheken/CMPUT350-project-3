@@ -1,0 +1,33 @@
+#ifndef SCENES_H
+#define SCENES_H
+
+#include <memory>
+
+#include "CameraComponent.h"
+#include "CameraFollowerComponent.h"
+#include "CameraShakeComponent.h"
+#include "CollisionComponent.h"
+#include "ECSEngine.h"
+#include "GravityComponent.h"
+#include "InputComponent.h"
+#include "LocationComponent.h"
+#include "MovementComponent.h"
+#include "RespawnComponent.h"
+#include "Scene.h"
+#include "ScoreComponent.h"
+#include "SpawnComponent.h"
+#include "SpriteComponent.h"
+
+#define COMPONENTS                                                                               \
+    ECSEngine::LocationComponent, ECSEngine::MovementComponent, ECSEngine::CollisionComponent,   \
+        ECSEngine::SpriteComponent, ECSEngine::SpawnComponent, ECSEngine::CameraComponent,       \
+        ECSEngine::CameraFollowerComponent, ECSEngine::InputComponent,                           \
+        ECSEngine::GravityComponent, ECSEngine::CameraShakeComponent, ECSEngine::ScoreComponent, \
+        ECSEngine::RespawnComponent
+using Engine = ECSEngine::ECSEngine<COMPONENTS>;
+using Scene = ECSEngine::SceneView<COMPONENTS>;
+
+// empty scene that waits for keys
+std::shared_ptr<Scene> MakePauseScene(ECSEngine::EngineView<COMPONENTS>& engine);
+
+#endif  // SCENES_H
