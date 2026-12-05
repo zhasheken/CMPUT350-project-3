@@ -17,6 +17,12 @@ WindowManager::WindowManager(unsigned int width, unsigned int height, const std:
     mWindow->setFramerateLimit(kFrameRateLimit);
 }
 
+WindowManager::WindowManager(std::shared_ptr<sf::RenderWindow> window)
+    : mWindow(window), mWorldUnitsPerPixel(1.0f) {
+    // camera starts at window center
+    mWorldCenter = WindowCenter();
+}
+
 std::shared_ptr<sf::RenderWindow> WindowManager::GetWindow() const { return mWindow; }
 
 Point2D WindowManager::WindowCenter() const {

@@ -16,6 +16,10 @@ class WindowManager {
 public:
     // Creates the render window and initializes a centered camera at 1 world unit per pixel.
     WindowManager(unsigned int width, unsigned int height, const std::string& title);
+
+    // shares an existing window
+    WindowManager(std::shared_ptr<sf::RenderWindow> window);
+
     // Releases the manager's shared window reference.
     ~WindowManager() = default;
 

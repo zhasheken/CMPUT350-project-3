@@ -15,13 +15,17 @@ template <typename... Components>
 class EngineView;
 
 template <typename... Components>
+class SceneView;
+
+template <typename... Components>
 class System {
 public:
     // Virtual destruction lets SystemManager safely own derived systems.
     virtual ~System() = default;
 
-    // Runs one update using only services exposed through EngineView.
-    virtual tSystemReturn Run(EngineView<Components...>* scene) = 0;
+    // updates using the engine and scene
+    virtual tSystemReturn Run(EngineView<Components...>* engine,
+                              SceneView<Components...>* scene) = 0;
 
     // Returns a stable display name for this system.
     virtual const std::string& GetName() const = 0;
@@ -30,16 +34,16 @@ public:
 template <typename... Components>
 class SystemManager {
 public:
-    // Runs systems in insertion order; returns false immediately when one returns kExit.
-    bool Run(EngineView<Components...>* scene) {
+    // returns kExit if any system does
+    tSystemReturn Run(EngineView<Components...>* engine, SceneView<Components...>* scene) {
         for (auto& system : mSystems) {
-            if (system->Run(scene) == kExit)  // system wants to exit
+            if (system->Run(engine, scene) == kExit)  // system wants to exit
             {
                 std::cout << system->GetName() << " requested exit from system manager\n";
-                return false;
+                return kExit;
             }
         }
-        return true;
+        return kContinue;
     }
     // Takes ownership of system and appends it to the update order.
     void AddSystem(std::unique_ptr<System<Components...>>&& system) {
