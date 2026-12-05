@@ -26,6 +26,10 @@ public:
 	virtual SystemManager<Components...> &GetSystemManager() = 0;
 	virtual ShaderManager &GetShaderManager() = 0;
 	virtual tSceneReturn DoOneFrame(EngineView<Components...> *engine) = 0;
+	// true if scene below shows through
+	virtual bool DrawsSceneBelow() = 0;
+	// sets whether scene below shows through
+	virtual void SetDrawsSceneBelow(bool drawsSceneBelow) = 0;
 };
 
 template <typename... Components>
@@ -54,6 +58,14 @@ public:
 			return kSceneDone;
 		return kSceneContinue;
 	}
+	bool DrawsSceneBelow() override
+	{
+		return mDrawsSceneBelow;
+	}
+	void SetDrawsSceneBelow(bool drawsSceneBelow) override
+	{
+		mDrawsSceneBelow = drawsSceneBelow;
+	}
 private:
 	template <typename... T>
 	friend class ECSEngine;
@@ -64,6 +76,7 @@ private:
 	SystemManager<Components...> mSystemManager;
 	ShaderManager mShaderManager;
 	WindowManager mWindowManager;
+	bool mDrawsSceneBelow = false;
 };
 
 }  // namespace ECSEngine

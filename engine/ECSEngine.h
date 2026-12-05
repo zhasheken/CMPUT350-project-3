@@ -116,6 +116,13 @@ void ECSEngine<Components...>::Run() {
         window->clear();
 
         std::shared_ptr<SceneView<Components...>> scene = GetScene();
+
+        // draw the frozen scene below
+        if (scene->DrawsSceneBelow() && mScenes.size() > 1) {
+            std::shared_ptr<SceneView<Components...>> below = mScenes[mScenes.size() - 2];
+            below->GetSystemManager().RunDrawSystems(this, below.get());
+        }
+
         if (scene->DoOneFrame(this) == kSceneDone) {
             PopScene(); 
         }

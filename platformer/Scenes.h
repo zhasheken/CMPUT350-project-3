@@ -2,6 +2,7 @@
 #define SCENES_H
 
 #include <memory>
+#include <string>
 
 #include "CameraComponent.h"
 #include "CameraFollowerComponent.h"
@@ -27,7 +28,10 @@
 using Engine = ECSEngine::ECSEngine<COMPONENTS>;
 using Scene = ECSEngine::SceneView<COMPONENTS>;
 
-// empty scene that waits for keys
+// folder holding the game assets
+extern std::string gResourcePath;
+
+// pause box over the frozen level
 std::shared_ptr<Scene> MakePauseScene(ECSEngine::EngineView<COMPONENTS>& engine);
 
 #endif  // SCENES_H

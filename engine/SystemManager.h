@@ -29,6 +29,9 @@ public:
 
     // Returns a stable display name for this system.
     virtual const std::string& GetName() const = 0;
+
+    // true if this system only draws
+    virtual bool IsDrawSystem() const { return false; }
 };
 
 template <typename... Components>
@@ -45,6 +48,17 @@ public:
         }
         return kContinue;
     }
+
+    // runs only the draw systems
+    void RunDrawSystems(EngineView<Components...>* engine, SceneView<Components...>* scene) {
+        for (size_t i = 0; i < mSystems.size(); i++) {
+            if (!mSystems[i]->IsDrawSystem()) {
+                continue;
+            }
+            mSystems[i]->Run(engine, scene);
+        }
+    }
+
     // Takes ownership of system and appends it to the update order.
     void AddSystem(std::unique_ptr<System<Components...>>&& system) {
         mSystems.push_back(std::move(system));
