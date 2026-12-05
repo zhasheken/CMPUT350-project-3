@@ -4,8 +4,8 @@
 
 #include "CameraComponent.h"
 #include "CameraFollowerComponent.h"
-#include "CameraSystem.h"
 #include "CameraShakeComponent.h"
+#include "CameraSystem.h"
 #include "CollisionComponent.h"
 #include "CollisionSystem.h"
 #include "Entity.h"
@@ -20,6 +20,8 @@
 #include "SpawnComponent.h"
 #include "SpawnSystem.h"
 #include "SpriteComponent.h"
+#include "SpriteManager.h"
+#include <SFML/Graphics/Image.hpp>
 
 using namespace ECSEngine;
 
@@ -320,6 +322,26 @@ void TestSpawnStar() {
     Check(velocity.y <= 0.0f, "spawned star initially launches upward");
 }
 
+void TestSpriteSheet() {
+    // two red squares side by side
+    sf::Image image(sf::Vector2u(128, 64), sf::Color::Red);
+    Check(image.saveToFile("spritetest.png"), "test image is saved");
+
+    SpriteManager spriteManager;
+    Rect leftRect{Point2D(0, 0), 64, 64};
+    Rect rightRect{Point2D(64, 0), 64, 64};
+    SpriteID first = spriteManager.RegisterTexture("spritetest.png", leftRect);
+    SpriteID second = spriteManager.RegisterTexture("spritetest.png", rightRect);
+    SpriteID again = spriteManager.RegisterTexture("spritetest.png", leftRect);
+    Check(first == again, "same sprite reuses its id");
+    Check(first != second, "different sprites get new ids");
+
+    // sprites must not overlap on sheet
+    sf::IntRect firstRect = spriteManager.GetSprite(first).getTextureRect();
+    sf::IntRect secondRect = spriteManager.GetSprite(second).getTextureRect();
+    Check(!firstRect.findIntersection(secondRect).has_value(), "sprites do not overlap");
+}
+
 int main() {
     TestCreateAndRemove();
     TestIteration();
@@ -329,6 +351,7 @@ int main() {
     TestInputHelpers();
     TestCameraHelpers();
     TestSpawnStar();
+    TestSpriteSheet();
 
     if (gFailures > 0) {
         std::cout << gFailures << " EntityManager test(s) failed\n";
