@@ -2,6 +2,7 @@
 #define SCENE_H
 
 #include "EntityManager.h"
+#include "ShaderManager.h"
 #include "SystemManager.h"
 #include "WindowManager.h"
 
@@ -23,6 +24,7 @@ public:
 	virtual EntityManager<Components...> &GetEntityManager() = 0;
 	virtual WindowManager &GetWindowManager() = 0;
 	virtual SystemManager<Components...> &GetSystemManager() = 0;
+	virtual ShaderManager &GetShaderManager() = 0;
 	virtual tSceneReturn DoOneFrame(EngineView<Components...> *engine) = 0;
 };
 
@@ -42,6 +44,10 @@ public:
 	{
 		return mSystemManager;
 	}
+	ShaderManager &GetShaderManager() override
+	{
+		return mShaderManager;
+	}
 	[[nodiscard]] tSceneReturn DoOneFrame(EngineView<Components...> *engine) override
 	{
 		if (mSystemManager.Run(engine, this) == kExit)
@@ -56,6 +62,7 @@ private:
 	{}
 	EntityManager<Components...> mEntityManager;
 	SystemManager<Components...> mSystemManager;
+	ShaderManager mShaderManager;
 	WindowManager mWindowManager;
 };
 
