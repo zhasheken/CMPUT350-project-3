@@ -4,6 +4,7 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 #include "CameraComponent.h"
 #include "CameraFollowerComponent.h"
@@ -24,6 +25,7 @@
 #include "MovementComponent.h"
 #include "MovementSystem.h"
 #include "ParticleSystem.h"
+#include "PlayerAnimationSystem.h"
 #include "RespawnComponent.h"
 #include "Scene.h"
 #include "ScoreComponent.h"
@@ -274,7 +276,7 @@ ECSEngine::EntityID SetupPlayer(EngineView& engine, Scene& scene) {
     ECSEngine::EntityID player = entities.CreateEntity("player");
 
     // yellow character in the sheet
-    ECSEngine::Rect playerSource{ECSEngine::Point2D(258, 774), 128, 128};
+    ECSEngine::Rect playerSource{ECSEngine::Point2D(774, 645), 128, 128};
     ECSEngine::SpriteID playerSprite = engine.GetSpriteManager().RegisterTexture(
         gResourcePath + "spritesheet-characters-default.png", playerSource);
     AddWorldLocationAndSprite(scene, player, 13 * 64, 10 * 64, playerSprite, 64, 64, 1);
@@ -299,6 +301,28 @@ ECSEngine::EntityID SetupPlayer(EngineView& engine, Scene& scene) {
     entities.AddComponent(player, playerRespawn);
 
     return player;
+}
+
+// one character frame in the sheet
+ECSEngine::SpriteID RegisterCharacterFrame(EngineView& engine, float x, float y) {
+    ECSEngine::Rect source{ECSEngine::Point2D(x, y), 128, 128};
+    return engine.GetSpriteManager().RegisterTexture(
+        gResourcePath + "spritesheet-characters-default.png", source);
+}
+
+// player idle, walk and jump frames
+std::unique_ptr<PlayerAnimationSystem> MakePlayerAnimationSystem(EngineView& engine) {
+    std::vector<ECSEngine::SpriteID> idleFrames;
+    idleFrames.push_back(RegisterCharacterFrame(engine, 774, 645));
+
+    std::vector<ECSEngine::SpriteID> walkFrames;
+    walkFrames.push_back(RegisterCharacterFrame(engine, 129, 774));
+    walkFrames.push_back(RegisterCharacterFrame(engine, 258, 774));
+
+    std::vector<ECSEngine::SpriteID> jumpFrames;
+    jumpFrames.push_back(RegisterCharacterFrame(engine, 0, 774));
+
+    return std::make_unique<PlayerAnimationSystem>(idleFrames, walkFrames, jumpFrames);
 }
 
 // load the 0 to 9 sprites
@@ -423,6 +447,7 @@ std::shared_ptr<Scene> MakeLevelScene(EngineView& engine) {
     sm.AddSystem(std::make_unique<ECSEngine::ParticleSystem<COMPONENTS>>());
     sm.AddSystem(std::make_unique<ECSEngine::ScoreSystem<COMPONENTS>>());
     sm.AddSystem(std::make_unique<ECSEngine::CameraSystem<COMPONENTS>>());
+    sm.AddSystem(MakePlayerAnimationSystem(engine));
     sm.AddSystem(std::make_unique<ECSEngine::SpriteSystem<COMPONENTS>>(
         std::map<int, float>{{-2, 0.2f}, {-1, 0.5f}, {0, 0.8f}}));
     sm.AddSystem(std::make_unique<ECSEngine::SpawnSystem<COMPONENTS>>());
