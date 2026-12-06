@@ -363,6 +363,26 @@ void TestSpriteQuad() {
           "horizontal flip swaps the quad's left and right texture coordinates");
 }
 
+void TestParallaxOffset() {
+    const Point2D cameraStart(100.0f, 200.0f);
+    const Point2D cameraCenter(160.0f, 220.0f);
+
+    const Point2D fixedOffset =
+        SpriteSystemDetail::ParallaxOffset(cameraCenter, cameraStart, 0.0f);
+    Check(fixedOffset.x == 60.0f && fixedOffset.y == 20.0f,
+          "zero parallax factor keeps a world sprite fixed on screen");
+
+    const Point2D worldOffset =
+        SpriteSystemDetail::ParallaxOffset(cameraCenter, cameraStart, 1.0f);
+    Check(worldOffset.x == 0.0f && worldOffset.y == 0.0f,
+          "full parallax factor follows the camera without an extra offset");
+
+    const Point2D midOffset =
+        SpriteSystemDetail::ParallaxOffset(cameraCenter, cameraStart, 0.5f);
+    Check(midOffset.x == 30.0f && midOffset.y == 10.0f,
+          "intermediate parallax factors scale camera movement");
+}
+
 int main() {
     TestCreateAndRemove();
     TestIteration();
@@ -374,6 +394,7 @@ int main() {
     TestSpawnStar();
     TestSpriteSheet();
     TestSpriteQuad();
+    TestParallaxOffset();
 
     if (gFailures > 0) {
         std::cout << gFailures << " EntityManager test(s) failed\n";

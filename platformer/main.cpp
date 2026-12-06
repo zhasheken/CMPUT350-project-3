@@ -1,5 +1,6 @@
 #include <fstream>
 #include <iostream>
+#include <map>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -347,7 +348,9 @@ int main(int argc, char* argv[]) {
     Scene& scene = *gameplay;
 
     // Load maps
-    LoadMap(engine, scene, gResourcePath, "sky.map", 0);
+    LoadMap(engine, scene, gResourcePath, "sky-far.map", -2);
+    LoadMap(engine, scene, gResourcePath, "sky-mid.map", -1);
+    LoadMap(engine, scene, gResourcePath, "sky-near.map", 0);
     LoadMap(engine, scene, gResourcePath, "world.map", 1);
 
     // Place player
@@ -374,7 +377,8 @@ int main(int argc, char* argv[]) {
     sm.AddSystem(std::make_unique<ECSEngine::CollisionSystem<COMPONENTS>>());
     sm.AddSystem(std::make_unique<ECSEngine::ScoreSystem<COMPONENTS>>());
     sm.AddSystem(std::make_unique<ECSEngine::CameraSystem<COMPONENTS>>());
-    sm.AddSystem(std::make_unique<ECSEngine::SpriteSystem<COMPONENTS>>());
+    sm.AddSystem(std::make_unique<ECSEngine::SpriteSystem<COMPONENTS>>(
+        std::map<int, float>{{-2, 0.2f}, {-1, 0.5f}, {0, 0.8f}}));
     sm.AddSystem(std::make_unique<ECSEngine::SpawnSystem<COMPONENTS>>());
     sm.AddSystem(std::make_unique<ECSEngine::DebugDrawSystem<COMPONENTS>>());
 
