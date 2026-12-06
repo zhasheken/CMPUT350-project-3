@@ -85,6 +85,8 @@ void AddStarSpawn(Engine& engine, Scene& scene, ECSEngine::EntityID entity,
     spawn.entityID = entity;
     spawn.spawnType = "star";
     spawn.spawnShader = scene.GetShaderManager().GetShader("pulsingStars");
+    // same layer as the world
+    spawn.spawnLayer = 1;
     spawn.spawnTextureID = engine.GetSpriteManager().RegisterTexture(
         resourcePath + "spritesheet-tiles-default.png", starSource);
 

@@ -16,6 +16,8 @@ public:
     std::string spawnType{};
     SpriteID spawnTextureID{};
     sf::Shader* spawnShader{};
+    // sprite layer for spawned stars
+    int spawnLayer{};
     int timeToNextSpawn{};
     int timeBetweenSpawns{};  // in frames
     int totalSpawns{};

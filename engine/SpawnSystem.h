@@ -30,6 +30,8 @@ struct SpawnRequest {
     EntityID spawnerID;
     SpriteID textureID;
     sf::Shader* shader{};
+    // sprite layer for the star
+    int layer{};
 };
 
 template <typename... Components>
@@ -92,6 +94,7 @@ bool SpawnStar(EntityManager<Components...>& entities, const SpawnRequest& reque
     sprite.bounds = Rect{Point2D(0.0f, 0.0f), starWidth, starHeight};
     sprite.worldSpace = true;
     sprite.shader = request.shader;
+    sprite.layer = request.layer;
     entities.AddComponent(starID, sprite);
 
     // stars fall and bounce
@@ -161,7 +164,8 @@ public:
                 continue;
             }
 
-            pending.push_back({owner, spawner.spawnTextureID, spawner.spawnShader});
+            pending.push_back(
+                {owner, spawner.spawnTextureID, spawner.spawnShader, spawner.spawnLayer});
             spawner.timeToNextSpawn = spawner.timeBetweenSpawns;
         }
 

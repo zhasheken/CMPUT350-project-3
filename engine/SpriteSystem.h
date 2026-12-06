@@ -11,6 +11,7 @@
 #include <SFML/Graphics/RenderStates.hpp>
 #include <SFML/Graphics/Shader.hpp>
 #include <SFML/Graphics/Vertex.hpp>
+#include <SFML/Graphics/VertexArray.hpp>
 #include <SFML/System/Clock.hpp>
 
 #include "EntityManager.h"
@@ -62,7 +63,7 @@ template <typename... Components>
 class SpriteSystem : public System<Components...> {
 private:
     using ShaderBatches =
-        std::map<sf::Shader*, std::vector<sf::Vertex>, std::less<sf::Shader*>>;
+        std::map<sf::Shader*, sf::VertexArray, std::less<sf::Shader*>>;
 
     std::map<int, ShaderBatches> mLayerBuffers;
     std::map<int, float> mLayerParallaxFactors;
@@ -143,9 +144,12 @@ public:
                 drawRect, source, spriteComponent.flipX, spriteComponent.tint);
             sf::Shader* shader =
                 shadersAvailable ? spriteComponent.shader : nullptr;
-            std::vector<sf::Vertex>& batch =
-                mLayerBuffers[spriteComponent.layer][shader];
-            batch.insert(batch.end(), quad.begin(), quad.end());
+            sf::VertexArray& batch = mLayerBuffers[spriteComponent.layer][shader];
+            // new arrays start as points
+            batch.setPrimitiveType(sf::PrimitiveType::Triangles);
+            for (const sf::Vertex& vertex : quad) {
+                batch.append(vertex);
+            }
         }
 
         sf::RenderStates states;
@@ -154,8 +158,8 @@ public:
         for (const auto& layerBatches : mLayerBuffers) {
             for (const auto& shaderBatch : layerBatches.second) {
                 sf::Shader* shader = shaderBatch.first;
-                const std::vector<sf::Vertex>& vertices = shaderBatch.second;
-                if (vertices.empty()) {
+                const sf::VertexArray& vertices = shaderBatch.second;
+                if (vertices.getVertexCount() == 0) {
                     continue;
                 }
                 if (shader != nullptr) {
@@ -163,8 +167,7 @@ public:
                     shader->setUniform("time", elapsedTime);
                 }
                 states.shader = shader;
-                window->draw(vertices.data(), vertices.size(), sf::PrimitiveType::Triangles,
-                             states);
+                window->draw(vertices, states);
                 ++mDrawCallCount;
             }
         }
