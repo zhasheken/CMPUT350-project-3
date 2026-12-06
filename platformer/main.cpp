@@ -99,7 +99,7 @@ void AddStarSpawn(EngineView& engine, Scene& scene, ECSEngine::EntityID entity,
 }
 
 // sprite for the landing dust
-ECSEngine::SpriteComponent MakeDustSprite(Engine& engine) {
+ECSEngine::SpriteComponent MakeDustSprite(EngineView& engine) {
     // white snow pile in the sheet
     ECSEngine::Rect dustSource{ECSEngine::Point2D(1105, 434), 64, 20};
     ECSEngine::SpriteID dustID = engine.GetSpriteManager().RegisterTexture(
