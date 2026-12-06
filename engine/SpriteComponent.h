@@ -3,6 +3,7 @@
 #include "MathUtil.h"
 #include "SpriteManager.h"
 #include <SFML/Graphics/Color.hpp>
+#include <SFML/Graphics/Shader.hpp>
 
 namespace ECSEngine {
 
@@ -16,6 +17,7 @@ public:
     int layer{};
     bool flipX{};
     sf::Color tint{sf::Color::White};
+    sf::Shader* shader{};
 };
 
 }  // namespace ECSEngine

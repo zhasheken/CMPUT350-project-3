@@ -2,13 +2,16 @@
 
 #include <array>
 #include <cstddef>
+#include <functional>
 #include <map>
 #include <memory>
 #include <utility>
 #include <vector>
 
 #include <SFML/Graphics/RenderStates.hpp>
+#include <SFML/Graphics/Shader.hpp>
 #include <SFML/Graphics/Vertex.hpp>
+#include <SFML/System/Clock.hpp>
 
 #include "EntityManager.h"
 #include "LocationComponent.h"
@@ -58,11 +61,15 @@ inline std::array<sf::Vertex, 6> BuildQuad(const Rect& drawRect, const sf::IntRe
 template <typename... Components>
 class SpriteSystem : public System<Components...> {
 private:
-    std::map<int, std::vector<sf::Vertex>> mLayerBuffers;
+    using ShaderBatches =
+        std::map<sf::Shader*, std::vector<sf::Vertex>, std::less<sf::Shader*>>;
+
+    std::map<int, ShaderBatches> mLayerBuffers;
     std::map<int, float> mLayerParallaxFactors;
     Point2D mCameraStart;
     bool mHasCameraStart{};
     std::size_t mDrawCallCount{};
+    sf::Clock mClock;
 
 public:
     explicit SpriteSystem(std::map<int, float> layerParallaxFactors = {})
@@ -91,9 +98,12 @@ public:
             mCameraStart = cameraCenter;
             mHasCameraStart = true;
         }
+        const bool shadersAvailable = sf::Shader::isAvailable();
         mDrawCallCount = 0;
-        for (auto& layerBuffer : mLayerBuffers) {
-            layerBuffer.second.clear();
+        for (auto& layerBatches : mLayerBuffers) {
+            for (auto& shaderBatch : layerBatches.second) {
+                shaderBatch.second.clear();
+            }
         }
 
         // Build sprite geometry before drawing, keeping shared sprite objects immutable.
@@ -131,19 +141,32 @@ public:
                 spriteManager.GetSprite(spriteComponent.textureID).getTextureRect();
             const auto quad = SpriteSystemDetail::BuildQuad(
                 drawRect, source, spriteComponent.flipX, spriteComponent.tint);
-            std::vector<sf::Vertex>& layerVertices = mLayerBuffers[spriteComponent.layer];
-            layerVertices.insert(layerVertices.end(), quad.begin(), quad.end());
+            sf::Shader* shader =
+                shadersAvailable ? spriteComponent.shader : nullptr;
+            std::vector<sf::Vertex>& batch =
+                mLayerBuffers[spriteComponent.layer][shader];
+            batch.insert(batch.end(), quad.begin(), quad.end());
         }
 
         sf::RenderStates states;
         states.texture = &spriteManager.GetTexture();
-        for (const auto& layerBuffer : mLayerBuffers) {
-            const std::vector<sf::Vertex>& vertices = layerBuffer.second;
-            if (vertices.empty()) {
-                continue;
+        const float elapsedTime = mClock.getElapsedTime().asSeconds();
+        for (const auto& layerBatches : mLayerBuffers) {
+            for (const auto& shaderBatch : layerBatches.second) {
+                sf::Shader* shader = shaderBatch.first;
+                const std::vector<sf::Vertex>& vertices = shaderBatch.second;
+                if (vertices.empty()) {
+                    continue;
+                }
+                if (shader != nullptr) {
+                    shader->setUniform("texture", sf::Shader::CurrentTexture);
+                    shader->setUniform("time", elapsedTime);
+                }
+                states.shader = shader;
+                window->draw(vertices.data(), vertices.size(), sf::PrimitiveType::Triangles,
+                             states);
+                ++mDrawCallCount;
             }
-            window->draw(vertices.data(), vertices.size(), sf::PrimitiveType::Triangles, states);
-            ++mDrawCallCount;
         }
         return kContinue;
     }
