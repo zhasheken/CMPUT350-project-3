@@ -1,6 +1,13 @@
 #pragma once
 
+#include <array>
+#include <cstddef>
+#include <map>
 #include <memory>
+#include <vector>
+
+#include <SFML/Graphics/RenderStates.hpp>
+#include <SFML/Graphics/Vertex.hpp>
 
 #include "EntityManager.h"
 #include "LocationComponent.h"
@@ -11,8 +18,41 @@
 
 namespace ECSEngine {
 
+namespace SpriteSystemDetail {
+
+inline std::array<sf::Vertex, 6> BuildQuad(const Rect& drawRect, const sf::IntRect& texRect,
+                                           bool flipX, const sf::Color& tint) {
+    const float left = drawRect.topLeft.x;
+    const float top = drawRect.topLeft.y;
+    const float right = left + drawRect.width;
+    const float bottom = top + drawRect.height;
+    const float textureLeft = static_cast<float>(texRect.position.x);
+    const float textureRight =
+        static_cast<float>(texRect.position.x + texRect.size.x);
+    const float textureTop = static_cast<float>(texRect.position.y);
+    const float textureBottom =
+        static_cast<float>(texRect.position.y + texRect.size.y);
+    const float leftU = flipX ? textureRight : textureLeft;
+    const float rightU = flipX ? textureLeft : textureRight;
+
+    return {{
+        {{left, top}, tint, {leftU, textureTop}},
+        {{left, bottom}, tint, {leftU, textureBottom}},
+        {{right, bottom}, tint, {rightU, textureBottom}},
+        {{left, top}, tint, {leftU, textureTop}},
+        {{right, bottom}, tint, {rightU, textureBottom}},
+        {{right, top}, tint, {rightU, textureTop}},
+    }};
+}
+
+}  // namespace SpriteSystemDetail
+
 template <typename... Components>
 class SpriteSystem : public System<Components...> {
+private:
+    std::map<int, std::vector<sf::Vertex>> mLayerBuffers;
+    std::size_t mDrawCallCount{};
+
 public:
     // Returns this system's stable name.
     const std::string& GetName() const override {
@@ -25,14 +65,19 @@ public:
 
     // Draws registered sprites in storage order, transforming world-space sprites via the camera.
     tSystemReturn Run(EngineView<Components...>* engine, SceneView<Components...>* scene) override {
+        // AI-assisted vertex batching for issue #5.
         EntityManager<Components...>& entities = scene->GetEntityManager();
         SpriteManager& spriteManager = engine->GetSpriteManager();
         WindowManager& windowManager = scene->GetWindowManager();
         std::shared_ptr<sf::RenderWindow> window = windowManager.GetWindow();
         ComponentStorage<SpriteComponent>& sprites =
             entities.template GetComponentStorage<SpriteComponent>();
+        mDrawCallCount = 0;
+        for (auto& layerBuffer : mLayerBuffers) {
+            layerBuffer.second.clear();
+        }
 
-        // draw every sprite
+        // Build sprite geometry before drawing, keeping shared sprite objects immutable.
         for (size_t i = 0; i < sprites.Size(); i++) {
             if (!sprites.IsValid(i)) {
                 continue;
@@ -55,18 +100,28 @@ public:
                 drawRect = windowManager.WorldToWindow(drawRect);
             }
 
-            // stretch the sprite to fit
-            sf::Sprite& sprite = spriteManager.GetSprite(spriteComponent.textureID);
-            sf::IntRect source = sprite.getTextureRect();
-            float scaleX = drawRect.width / static_cast<float>(source.size.x);
-            float scaleY = drawRect.height / static_cast<float>(source.size.y);
+            const sf::IntRect source =
+                spriteManager.GetSprite(spriteComponent.textureID).getTextureRect();
+            const auto quad = SpriteSystemDetail::BuildQuad(
+                drawRect, source, spriteComponent.flipX, spriteComponent.tint);
+            std::vector<sf::Vertex>& layerVertices = mLayerBuffers[spriteComponent.layer];
+            layerVertices.insert(layerVertices.end(), quad.begin(), quad.end());
+        }
 
-            sprite.setPosition(sf::Vector2f(drawRect.topLeft.x, drawRect.topLeft.y));
-            sprite.setScale(sf::Vector2f(scaleX, scaleY));
-            window->draw(sprite);
+        sf::RenderStates states;
+        states.texture = &spriteManager.GetTexture();
+        for (const auto& layerBuffer : mLayerBuffers) {
+            const std::vector<sf::Vertex>& vertices = layerBuffer.second;
+            if (vertices.empty()) {
+                continue;
+            }
+            window->draw(vertices.data(), vertices.size(), sf::PrimitiveType::Triangles, states);
+            ++mDrawCallCount;
         }
         return kContinue;
     }
+
+    std::size_t GetDrawCallCount() const { return mDrawCallCount; }
 };
 
 }  // namespace ECSEngine

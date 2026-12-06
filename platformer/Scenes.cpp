@@ -34,6 +34,7 @@ std::shared_ptr<Scene> MakePauseScene(ECSEngine::EngineView<COMPONENTS>& engine)
     sprite.bounds.width = kBoxWidth;
     sprite.bounds.height = kBoxHeight;
     sprite.worldSpace = false;
+    sprite.layer = 100;
     entities.AddComponent(box, sprite);
 
     // title in the box center
