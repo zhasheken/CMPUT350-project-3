@@ -9,6 +9,8 @@
 #include "Entity.h"
 #include "EntityManager.h"
 #include "LocationComponent.h"
+#include "MovementComponent.h"
+#include "RespawnComponent.h"
 #include "SystemManager.h"
 #include "WindowManager.h"
 
@@ -19,6 +21,16 @@ namespace CameraSystemDetail {
 constexpr float kHardMargin = 0.1f;
 constexpr float kSoftMargin = 0.3f;
 constexpr float kDefaultFollowSpeed = 0.1f;
+
+// how far ahead in pixels
+const float kLookAheadDistance = 448.0f;
+// share of gap closed per frame
+const float kLookAheadSpeed = 0.05f;
+// slower than this counts as still
+const float kLookAheadMinSpeed = 1.0f;
+
+// edge size as screen fraction
+const float kVerticalEdge = 0.2f;
 
 inline float TrackHorizontalPosition(float cameraX, float targetX, float worldUnitsPerPixel,
                                      float screenWidth, float followSpeed) {
@@ -56,6 +68,47 @@ inline float TrackHorizontalPosition(float cameraX, float targetX, float worldUn
     const float followFactor =
         std::clamp(followSpeed > 0.0f ? followSpeed : kDefaultFollowSpeed, 0.0f, 1.0f);
     return cameraX + (desiredCameraX - cameraX) * followFactor;
+}
+
+// slowly lead in the moving direction
+inline float UpdateLookAhead(float lookAhead, float velocityX) {
+    // keep the current lead when still
+    float goal = lookAhead;
+    if (velocityX > kLookAheadMinSpeed) {
+        goal = kLookAheadDistance;
+    }
+    if (velocityX < -kLookAheadMinSpeed) {
+        goal = -kLookAheadDistance;
+    }
+
+    // move a small step toward goal
+    float step = (goal - lookAhead) * kLookAheadSpeed;
+    return lookAhead + step;
+}
+
+// keep player away from top and bottom
+inline float TrackVerticalPosition(float restY, float targetY, float viewHeight) {
+    // distance from edge that triggers follow
+    float edgeDistance = viewHeight * kVerticalEdge;
+
+    // move up past the top limit
+    float viewTop = restY - viewHeight / 2.0f;
+    float topLimit = viewTop + edgeDistance;
+    if (targetY < topLimit) {
+        float overshoot = topLimit - targetY;
+        return restY - overshoot;
+    }
+
+    // move down past the bottom limit
+    float viewBottom = restY + viewHeight / 2.0f;
+    float bottomLimit = viewBottom - edgeDistance;
+    if (targetY > bottomLimit) {
+        float overshoot = targetY - bottomLimit;
+        return restY + overshoot;
+    }
+
+    // otherwise stay at rest height
+    return restY;
 }
 
 inline Point2D AdvanceShake(CameraShakeComponent& shake) {
@@ -110,6 +163,17 @@ public:
                 camera.worldUnitsPerPixel = windowManager.GetWorldScale();
             }
 
+            // respawn puts the camera back
+            if (entities.template HasComponent<RespawnComponent>(targetID)) {
+                RespawnComponent& respawn =
+                    entities.template GetComponent<RespawnComponent>(targetID);
+                if (respawn.justRespawned) {
+                    camera.position = camera.startPosition;
+                    camera.lookAhead = 0.0f;
+                    respawn.justRespawned = false;
+                }
+            }
+
             const LocationComponent& targetLocation =
                 entities.template GetComponent<LocationComponent>(targetID);
             float targetX = targetLocation.loc.x;
@@ -119,9 +183,31 @@ public:
                 targetX += targetBounds.topLeft.x + targetBounds.width / 2.0f;
             }
 
+            // lead in the moving direction
+            if (entities.template HasComponent<MovementComponent>(targetID)) {
+                float velocityX =
+                    entities.template GetComponent<MovementComponent>(targetID).velocity.x;
+                camera.lookAhead = UpdateLookAhead(camera.lookAhead, velocityX);
+            }
+            targetX += camera.lookAhead;
+
             camera.position.x =
                 TrackHorizontalPosition(camera.position.x, targetX,
                                         camera.worldUnitsPerPixel, screenWidth, camera.speed);
+
+            // find the player center height
+            float targetY = targetLocation.loc.y;
+            if (entities.template HasComponent<CollisionComponent>(targetID)) {
+                Rect targetBox =
+                    entities.template GetComponent<CollisionComponent>(targetID).collisionBox;
+                targetY += targetBox.topLeft.y;
+                targetY += targetBox.height / 2.0f;
+            }
+
+            // follow only near top or bottom
+            float viewHeight = windowBounds.height * camera.worldUnitsPerPixel;
+            camera.position.y =
+                TrackVerticalPosition(camera.startPosition.y, targetY, viewHeight);
 
             Point2D shakeOffset{};
             if (entities.template HasComponent<CameraShakeComponent>(cameraID)) {

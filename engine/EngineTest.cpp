@@ -373,7 +373,7 @@ void TestParallaxOffset() {
 
     const Point2D fixedOffset =
         SpriteSystemDetail::ParallaxOffset(cameraCenter, cameraStart, 0.0f);
-    Check(fixedOffset.x == 60.0f && fixedOffset.y == 20.0f,
+    Check(fixedOffset.x == 60.0f && fixedOffset.y == 0.0f,
           "zero parallax factor keeps a world sprite fixed on screen");
 
     const Point2D worldOffset =
@@ -383,7 +383,7 @@ void TestParallaxOffset() {
 
     const Point2D midOffset =
         SpriteSystemDetail::ParallaxOffset(cameraCenter, cameraStart, 0.5f);
-    Check(midOffset.x == 30.0f && midOffset.y == 10.0f,
+    Check(midOffset.x == 30.0f && midOffset.y == 0.0f,
           "intermediate parallax factors scale camera movement");
 }
 
