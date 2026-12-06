@@ -2,6 +2,7 @@
 
 #include "MathUtil.h"
 #include "SpriteManager.h"
+#include <SFML/Graphics/Color.hpp>
 
 namespace ECSEngine {
 
@@ -12,6 +13,9 @@ public:
     SpriteID textureID{};
     Rect bounds{};
     bool worldSpace{};  // If false, this sprite is drawn in screen space instead of world space
+    int layer{};
+    bool flipX{};
+    sf::Color tint{sf::Color::White};
 };
 
 }  // namespace ECSEngine

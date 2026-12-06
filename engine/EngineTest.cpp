@@ -21,6 +21,7 @@
 #include "SpawnSystem.h"
 #include "SpriteComponent.h"
 #include "SpriteManager.h"
+#include "SpriteSystem.h"
 #include <SFML/Graphics/Image.hpp>
 
 using namespace ECSEngine;
@@ -342,6 +343,26 @@ void TestSpriteSheet() {
     Check(!firstRect.findIntersection(secondRect).has_value(), "sprites do not overlap");
 }
 
+void TestSpriteQuad() {
+    const Rect drawRect{Point2D(10, 20), 30.0f, 40.0f};
+    const sf::IntRect textureRect{sf::Vector2i(4, 8), sf::Vector2i(6, 10)};
+    const sf::Color tint(12, 34, 56, 78);
+    const auto quad = SpriteSystemDetail::BuildQuad(drawRect, textureRect, false, tint);
+
+    Check(quad[0].position.x == 10.0f && quad[0].position.y == 20.0f &&
+              quad[2].position.x == 40.0f && quad[2].position.y == 60.0f,
+          "sprite quad covers the requested draw rectangle");
+    Check(quad[0].texCoords.x == 4.0f && quad[0].texCoords.y == 8.0f &&
+              quad[2].texCoords.x == 10.0f && quad[2].texCoords.y == 18.0f,
+          "sprite quad uses atlas pixel coordinates");
+    Check(quad[0].color == tint && quad[5].color == tint,
+          "sprite quad applies tint to its vertices");
+
+    const auto flippedQuad = SpriteSystemDetail::BuildQuad(drawRect, textureRect, true, tint);
+    Check(flippedQuad[0].texCoords.x == 10.0f && flippedQuad[5].texCoords.x == 4.0f,
+          "horizontal flip swaps the quad's left and right texture coordinates");
+}
+
 int main() {
     TestCreateAndRemove();
     TestIteration();
@@ -352,6 +373,7 @@ int main() {
     TestCameraHelpers();
     TestSpawnStar();
     TestSpriteSheet();
+    TestSpriteQuad();
 
     if (gFailures > 0) {
         std::cout << gFailures << " EntityManager test(s) failed\n";

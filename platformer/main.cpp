@@ -45,7 +45,8 @@ void LoadSounds(Engine& engine) {
 
 // place an entity with a sprite
 void AddWorldLocationAndSprite(Scene& scene, ECSEngine::EntityID entity, float x, float y,
-                               ECSEngine::SpriteID spriteID, float width, float height) {
+                               ECSEngine::SpriteID spriteID, float width, float height,
+                               int layer) {
     ECSEngine::EntityManager<COMPONENTS>& entities = scene.GetEntityManager();
 
     // top-left corner in the world
@@ -60,6 +61,7 @@ void AddWorldLocationAndSprite(Scene& scene, ECSEngine::EntityID entity, float x
     sprite.bounds.width = width;
     sprite.bounds.height = height;
     sprite.worldSpace = true;
+    sprite.layer = layer;
     entities.AddComponent(entity, sprite);
 }
 
@@ -93,7 +95,7 @@ void AddStarSpawn(Engine& engine, Scene& scene, ECSEngine::EntityID entity,
 
 // build entities from a map file
 void LoadMap(Engine& engine, Scene& scene, const std::string& resourcePath,
-             const std::string& mapFile) {
+             const std::string& mapFile, int layer) {
     ECSEngine::SpriteManager& spriteManager = engine.GetSpriteManager();
     ECSEngine::EntityManager<COMPONENTS>& entities = scene.GetEntityManager();
 
@@ -173,7 +175,8 @@ void LoadMap(Engine& engine, Scene& scene, const std::string& resourcePath,
             ECSEngine::EntityID tile = entities.CreateEntity("tile");
             float x = originX + column * tileWidth;
             float y = originY + row * tileHeight;
-            AddWorldLocationAndSprite(scene, tile, x, y, spriteIDs[symbol], tileWidth, tileHeight);
+            AddWorldLocationAndSprite(scene, tile, x, y, spriteIDs[symbol], tileWidth,
+                                      tileHeight, layer);
 
             // dictionary 2 tiles are solid
             if (dictionaryType == 2) {
@@ -202,7 +205,7 @@ ECSEngine::EntityID SetupPlayer(Engine& engine, Scene& scene) {
     ECSEngine::Rect playerSource{ECSEngine::Point2D(258, 774), 128, 128};
     ECSEngine::SpriteID playerSprite = engine.GetSpriteManager().RegisterTexture(
         gResourcePath + "spritesheet-characters-default.png", playerSource);
-    AddWorldLocationAndSprite(scene, player, 13 * 64, 4 * 64, playerSprite, 64, 64);
+    AddWorldLocationAndSprite(scene, player, 13 * 64, 4 * 64, playerSprite, 64, 64, 1);
 
     // box around the body only
     ECSEngine::CollisionComponent playerCollision;
@@ -236,7 +239,7 @@ void AddCollectableStar(Engine& engine, Scene& scene, float x, float y,
     ECSEngine::Rect starSource{ECSEngine::Point2D(195, 455), 64, 64};
     ECSEngine::SpriteID starSprite = engine.GetSpriteManager().RegisterTexture(
         resourcePath + "spritesheet-tiles-default.png", starSource);
-    AddWorldLocationAndSprite(scene, star, x, y, starSprite, 64, 64);
+    AddWorldLocationAndSprite(scene, star, x, y, starSprite, 64, 64, 1);
 
     // collectable but not moving
     ECSEngine::CollisionComponent starCollision;
@@ -283,6 +286,7 @@ ECSEngine::EntityID CreateDigitDisplay(Scene& scene, float x, float y,
     digitDisplaySprite.bounds.width = 48;
     digitDisplaySprite.bounds.height = 48;
     digitDisplaySprite.worldSpace = false;
+    digitDisplaySprite.layer = 100;
     entities.AddComponent(digitDisplayID, digitDisplaySprite);
 
     return digitDisplayID;
@@ -343,8 +347,8 @@ int main(int argc, char* argv[]) {
     Scene& scene = *gameplay;
 
     // Load maps
-    LoadMap(engine, scene, gResourcePath, "sky.map");
-    LoadMap(engine, scene, gResourcePath, "world.map");
+    LoadMap(engine, scene, gResourcePath, "sky.map", 0);
+    LoadMap(engine, scene, gResourcePath, "world.map", 1);
 
     // Place player
     ECSEngine::EntityID player = SetupPlayer(engine, scene);
