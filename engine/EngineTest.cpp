@@ -286,6 +286,7 @@ void TestCameraHelpers() {
 
 // AI-assisted regression coverage for spawn issue #27; see ABOUT.TXT.
 void TestSpawnStar() {
+    sf::Shader starShader;
     TestManager entities;
     const EntityID spawnerID = entities.CreateEntity("spawner");
     entities.AddComponent(spawnerID, LocationComponent{Point2D(100.0f, 200.0f)});
@@ -296,7 +297,7 @@ void TestSpawnStar() {
     entities.AddComponent(spawnerID, spawnerCollision);
 
     std::mt19937 randomGenerator(42);
-    const SpawnSystemDetail::SpawnRequest request{spawnerID, 17};
+    const SpawnSystemDetail::SpawnRequest request{spawnerID, 17, &starShader, 1};
     Check(SpawnSystemDetail::SpawnStar(entities, request, randomGenerator, 64.0f, 64.0f),
           "star is created for a valid spawner");
 
@@ -314,8 +315,11 @@ void TestSpawnStar() {
               136.0f,
           "spawned star starts with a world-space previous collision box");
     Check(entities.GetComponent<SpriteComponent>(starID).textureID == 17 &&
-              entities.GetComponent<SpriteComponent>(starID).worldSpace,
+              entities.GetComponent<SpriteComponent>(starID).worldSpace &&
+              entities.GetComponent<SpriteComponent>(starID).shader == &starShader,
           "spawned star uses its configured world space sprite");
+    Check(entities.GetComponent<SpriteComponent>(starID).layer == 1,
+          "spawned star uses its spawner's layer");
     const Point2D velocity = entities.GetComponent<MovementComponent>(starID).velocity;
     Check(std::abs(std::sqrt(velocity.x * velocity.x + velocity.y * velocity.y) -
                    SpawnSystemDetail::kStarSpeed) < 0.001f,

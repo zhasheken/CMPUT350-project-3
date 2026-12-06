@@ -84,6 +84,9 @@ void AddStarSpawn(Engine& engine, Scene& scene, ECSEngine::EntityID entity,
     ECSEngine::SpawnComponent spawn;
     spawn.entityID = entity;
     spawn.spawnType = "star";
+    spawn.spawnShader = scene.GetShaderManager().GetShader("pulsingStars");
+    // same layer as the world
+    spawn.spawnLayer = 1;
     spawn.spawnTextureID = engine.GetSpriteManager().RegisterTexture(
         resourcePath + "spritesheet-tiles-default.png", starSource);
 
@@ -241,6 +244,8 @@ void AddCollectableStar(Engine& engine, Scene& scene, float x, float y,
     ECSEngine::SpriteID starSprite = engine.GetSpriteManager().RegisterTexture(
         resourcePath + "spritesheet-tiles-default.png", starSource);
     AddWorldLocationAndSprite(scene, star, x, y, starSprite, 64, 64, 1);
+    entities.GetComponent<ECSEngine::SpriteComponent>(star).shader =
+        scene.GetShaderManager().GetShader("pulsingStars");
 
     // collectable but not moving
     ECSEngine::CollisionComponent starCollision;
@@ -346,6 +351,13 @@ int main(int argc, char* argv[]) {
     // gameplay runs in one scene
     std::shared_ptr<Scene> gameplay = engine.MakeScene();
     Scene& scene = *gameplay;
+
+    if (sf::Shader::isAvailable()) {
+        scene.GetShaderManager().RegisterShader(gResourcePath + "shaders/pulsing-stars.frag",
+                                                "pulsingStars");
+        scene.GetShaderManager().RegisterShader(gResourcePath + "shaders/damage-flash.frag",
+                                                "damageFlash");
+    }
 
     // Load maps
     LoadMap(engine, scene, gResourcePath, "sky-far.map", -2);
