@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <map>
 #include <memory>
+#include <utility>
 #include <vector>
 
 #include <SFML/Graphics/RenderStates.hpp>
@@ -19,6 +20,13 @@
 namespace ECSEngine {
 
 namespace SpriteSystemDetail {
+
+inline Point2D ParallaxOffset(const Point2D& cameraCenter, const Point2D& cameraStart,
+                              float factor) {
+    const float cameraDeltaX = cameraCenter.x - cameraStart.x;
+    const float cameraDeltaY = cameraCenter.y - cameraStart.y;
+    return Point2D((1.0f - factor) * cameraDeltaX, (1.0f - factor) * cameraDeltaY);
+}
 
 inline std::array<sf::Vertex, 6> BuildQuad(const Rect& drawRect, const sf::IntRect& texRect,
                                            bool flipX, const sf::Color& tint) {
@@ -51,9 +59,15 @@ template <typename... Components>
 class SpriteSystem : public System<Components...> {
 private:
     std::map<int, std::vector<sf::Vertex>> mLayerBuffers;
+    std::map<int, float> mLayerParallaxFactors;
+    Point2D mCameraStart;
+    bool mHasCameraStart{};
     std::size_t mDrawCallCount{};
 
 public:
+    explicit SpriteSystem(std::map<int, float> layerParallaxFactors = {})
+        : mLayerParallaxFactors(std::move(layerParallaxFactors)) {}
+
     // Returns this system's stable name.
     const std::string& GetName() const override {
         static std::string name("SpriteSystem");
@@ -72,6 +86,11 @@ public:
         std::shared_ptr<sf::RenderWindow> window = windowManager.GetWindow();
         ComponentStorage<SpriteComponent>& sprites =
             entities.template GetComponentStorage<SpriteComponent>();
+        const Point2D cameraCenter = windowManager.GetWorldCenter();
+        if (!mHasCameraStart) {
+            mCameraStart = cameraCenter;
+            mHasCameraStart = true;
+        }
         mDrawCallCount = 0;
         for (auto& layerBuffer : mLayerBuffers) {
             layerBuffer.second.clear();
@@ -97,6 +116,14 @@ public:
 
             // world sprites follow the camera
             if (spriteComponent.worldSpace) {
+                const auto factor = mLayerParallaxFactors.find(spriteComponent.layer);
+                const float parallaxFactor =
+                    factor == mLayerParallaxFactors.end() ? 1.0f : factor->second;
+                const Point2D offset =
+                    SpriteSystemDetail::ParallaxOffset(cameraCenter, mCameraStart,
+                                                       parallaxFactor);
+                drawRect.topLeft.x += offset.x;
+                drawRect.topLeft.y += offset.y;
                 drawRect = windowManager.WorldToWindow(drawRect);
             }
 
