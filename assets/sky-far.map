@@ -1,6 +1,8 @@
 dictionary 1
 s spritesheet-backgrounds-default.png 257 771 256 256
 c spritesheet-backgrounds-default.png 0 0 256 256
-map origin 0 -256 tile 256 256 size 8 2
-ssssssss
-cccccccc
+map origin 0 -384 tile 256 256 size 12 4
+ssssssssssss
+ssssssssssss
+ssssssssssss
+cccccccccccc

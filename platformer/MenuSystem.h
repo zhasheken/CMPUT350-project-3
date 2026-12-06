@@ -8,7 +8,7 @@
 #include "Scenes.h"
 #include "SystemManager.h"
 
-enum tMenuMode { kInGame, kInPause };
+enum tMenuMode { kInMenu, kInGame, kInPause };
 
 class MenuSystem : public ECSEngine::System<COMPONENTS> {
 private:
@@ -49,12 +49,37 @@ public:
             return ECSEngine::kContinue;
         }
 
+        if (mMode == kInMenu) {
+            // Enter starts a new game
+            if (Pressed(scene, ECSEngine::Key::Enter)) {
+                engine->AddScene(MakeLevelScene(*engine));
+            }
+
+            // Esc closes the game
+            if (Pressed(scene, ECSEngine::Key::Escape)) {
+                return ECSEngine::kExit;
+            }
+            return ECSEngine::kContinue;
+        }
+
         if (mMode != kInPause) {
             return ECSEngine::kContinue;
         }
 
         // Esc resumes the level
         if (Pressed(scene, ECSEngine::Key::Escape)) {
+            return ECSEngine::kExit;
+        }
+
+        // Q goes back to the menu
+        if (Pressed(scene, ECSEngine::Key::Q)) {
+            // menu sky uses the start view
+            ECSEngine::WindowManager& window = scene->GetWindowManager();
+            ECSEngine::Rect bounds = window.GetWindowBounds();
+            window.SetWorldCenter(ECSEngine::Point2D(bounds.width / 2.0f, bounds.height / 2.0f));
+
+            // pop pause now, level on exit
+            engine->PopScene();
             return ECSEngine::kExit;
         }
         return ECSEngine::kContinue;

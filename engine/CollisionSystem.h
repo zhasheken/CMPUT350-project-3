@@ -15,8 +15,10 @@
 #include "InputComponent.h"
 #include "LocationComponent.h"
 #include "MovementComponent.h"
+#include "ParticleSystem.h"
 #include "RespawnComponent.h"
 #include "ScoreComponent.h"
+#include "SpriteComponent.h"
 #include "SystemManager.h"
 
 namespace ECSEngine {
@@ -34,6 +36,11 @@ constexpr float kSpikeShake = 10.0f;
 constexpr float kStarRestThreshold = 1.0f;
 constexpr float kStarRestitution = 0.7f;
 constexpr int kShakeFrameLimit = 5;
+
+// dust puff when the player lands
+const int kLandingDustCount = 6;
+const float kLandingDustSpeed = 2.0f;
+const int kLandingDustLifetime = 20;
 
 enum class Side { top, bottom, left, right };
 enum class Axis { horizontal, vertical };
@@ -154,7 +161,14 @@ inline float BounceVelocity(float velocity) {
 
 template <typename... Components>
 class CollisionSystem : public System<Components...> {
+private:
+    // sprite copied by each dust particle
+    SpriteComponent mDustSprite;
+
 public:
+    // landing dust uses this sprite
+    explicit CollisionSystem(const SpriteComponent& dustSprite) : mDustSprite(dustSprite) {}
+
     // Returns this system's stable name.
     const std::string& GetName() const override {
         static std::string name("CollisionSystem");
@@ -254,6 +268,7 @@ public:
         float shakeX = 0.0f;
         float shakeY = 0.0f;
         bool shouldShake = false;
+        std::vector<Point2D> dustSpots;
 
         for (const Entity& entity : entities) {
             const EntityID id = entity.GetID();
@@ -310,7 +325,10 @@ public:
                     shakeY += kSpikeShake;
                     shouldShake = true;
 
-                    location.loc = entities.template GetComponent<RespawnComponent>(id).loc;
+                    RespawnComponent& respawn =
+                        entities.template GetComponent<RespawnComponent>(id);
+                    location.loc = respawn.loc;
+                    respawn.justRespawned = true;
                     movement.velocity = Point2D{};
                     collision.onGround = 0;
                     collision.onCeiling = 0;
@@ -358,6 +376,12 @@ public:
                 engine->GetSoundManager().GetSound("land").play();
                 shakeY += ShakeMagnitude(impactVelocity.y);
                 shouldShake = true;
+
+                // dust starts at the feet
+                Rect playerBox = WorldBox(collision, location);
+                float feetX = playerBox.topLeft.x + playerBox.width / 2.0f;
+                float feetY = playerBox.topLeft.y + playerBox.height;
+                dustSpots.push_back(Point2D(feetX, feetY));
             }
 
             if (isPlayer &&
@@ -422,6 +446,12 @@ public:
             if (entities.IsEntityIDValid(id)) {
                 entities.RemoveEntity(id);
             }
+        }
+
+        // add dust after looping entities
+        for (const Point2D& spot : dustSpots) {
+            EmitParticles(entities, spot, kLandingDustCount, mDustSprite, kLandingDustSpeed,
+                          kLandingDustLifetime);
         }
 
         return kContinue;

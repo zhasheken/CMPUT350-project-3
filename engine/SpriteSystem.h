@@ -28,8 +28,8 @@ namespace SpriteSystemDetail {
 inline Point2D ParallaxOffset(const Point2D& cameraCenter, const Point2D& cameraStart,
                               float factor) {
     const float cameraDeltaX = cameraCenter.x - cameraStart.x;
-    const float cameraDeltaY = cameraCenter.y - cameraStart.y;
-    return Point2D((1.0f - factor) * cameraDeltaX, (1.0f - factor) * cameraDeltaY);
+    // layers only scroll sideways
+    return Point2D((1.0f - factor) * cameraDeltaX, 0.0f);
 }
 
 inline std::array<sf::Vertex, 6> BuildQuad(const Rect& drawRect, const sf::IntRect& texRect,
