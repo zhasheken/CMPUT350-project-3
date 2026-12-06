@@ -23,6 +23,7 @@
 #include "MenuSystem.h"
 #include "MovementComponent.h"
 #include "MovementSystem.h"
+#include "ParticleSystem.h"
 #include "RespawnComponent.h"
 #include "Scene.h"
 #include "ScoreComponent.h"
@@ -95,6 +96,25 @@ void AddStarSpawn(Engine& engine, Scene& scene, ECSEngine::EntityID entity,
     spawn.timeBetweenSpawns = 60;
     spawn.totalSpawns = 20;
     scene.GetEntityManager().AddComponent(entity, spawn);
+}
+
+// sprite for the landing dust
+ECSEngine::SpriteComponent MakeDustSprite(Engine& engine) {
+    // white snow pile in the sheet
+    ECSEngine::Rect dustSource{ECSEngine::Point2D(1105, 434), 64, 20};
+    ECSEngine::SpriteID dustID = engine.GetSpriteManager().RegisterTexture(
+        gResourcePath + "spritesheet-tiles-default.png", dustSource);
+
+    ECSEngine::SpriteComponent dustSprite;
+    dustSprite.textureID = dustID;
+    // centered on the player's feet
+    dustSprite.bounds.topLeft.x = -12.0f;
+    dustSprite.bounds.topLeft.y = -8.0f;
+    dustSprite.bounds.width = 24;
+    dustSprite.bounds.height = 8;
+    dustSprite.worldSpace = true;
+    dustSprite.layer = 1;
+    return dustSprite;
 }
 
 // build entities from a map file
@@ -386,7 +406,8 @@ int main(int argc, char* argv[]) {
     sm.AddSystem(std::make_unique<ECSEngine::InputSystem<COMPONENTS>>());
     sm.AddSystem(std::make_unique<ECSEngine::GravitySystem<COMPONENTS>>());
     sm.AddSystem(std::make_unique<ECSEngine::MovementSystem<COMPONENTS>>());
-    sm.AddSystem(std::make_unique<ECSEngine::CollisionSystem<COMPONENTS>>());
+    sm.AddSystem(std::make_unique<ECSEngine::CollisionSystem<COMPONENTS>>(MakeDustSprite(engine)));
+    sm.AddSystem(std::make_unique<ECSEngine::ParticleSystem<COMPONENTS>>());
     sm.AddSystem(std::make_unique<ECSEngine::ScoreSystem<COMPONENTS>>());
     sm.AddSystem(std::make_unique<ECSEngine::CameraSystem<COMPONENTS>>());
     sm.AddSystem(std::make_unique<ECSEngine::SpriteSystem<COMPONENTS>>(
