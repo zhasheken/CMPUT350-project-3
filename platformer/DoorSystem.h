@@ -9,6 +9,7 @@
 #include "InputComponent.h"
 #include "LocationComponent.h"
 #include "Scenes.h"
+#include "ScoreComponent.h"
 #include "SpriteComponent.h"
 #include "SystemManager.h"
 
@@ -17,6 +18,20 @@ const int kLastLevel = 3;
 class DoorSystem : public ECSEngine::System<COMPONENTS> {
 private:
     int mLevelNumber;
+    int mStarsNeeded;
+
+    // stars collected in this level
+    int LevelScore(ECSEngine::EntityManager<COMPONENTS>& entities) {
+        ECSEngine::ComponentStorage<ECSEngine::ScoreComponent>& scores =
+            entities.GetComponentStorage<ECSEngine::ScoreComponent>();
+
+        for (size_t i = 0; i < scores.Size(); i++) {
+            if (scores.IsValid(i)) {
+                return scores.Get(i).score;
+            }
+        }
+        return 0;
+    }
 
     // true if a player touches the area
     bool PlayerTouches(ECSEngine::EntityManager<COMPONENTS>& entities,
@@ -50,7 +65,8 @@ private:
     }
 
 public:
-    DoorSystem(int levelNumber) : mLevelNumber(levelNumber) {}
+    DoorSystem(int levelNumber, int starsNeeded)
+        : mLevelNumber(levelNumber), mStarsNeeded(starsNeeded) {}
 
     // returns this system's name
     const std::string& GetName() const override {
@@ -63,6 +79,11 @@ public:
         ECSEngine::EntityManager<COMPONENTS>& entities = scene->GetEntityManager();
         ECSEngine::ComponentStorage<ECSEngine::DoorComponent>& doors =
             entities.GetComponentStorage<ECSEngine::DoorComponent>();
+
+        // doors stay locked without enough stars
+        if (LevelScore(entities) < mStarsNeeded) {
+            return ECSEngine::kContinue;
+        }
 
         for (size_t i = 0; i < doors.Size(); i++) {
             if (!doors.IsValid(i) || !doors.Get(i).isOpen) {

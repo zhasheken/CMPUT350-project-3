@@ -440,6 +440,16 @@ void HandleCamera(Scene& scene, ECSEngine::EntityID player) {
     entities.AddComponent(camera, follower);
 }
 
+// stars that open each level's door
+int StarsNeeded(int levelNumber) {
+    if (levelNumber == 1) {
+        return 4;
+    }
+
+    // blank levels have no stars yet
+    return 0;
+}
+
 std::shared_ptr<Scene> MakeLevelScene(EngineView& engine, int levelNumber) {
     // gameplay runs in one scene
     std::shared_ptr<Scene> gameplay = engine.MakeScene();
@@ -489,7 +499,7 @@ std::shared_ptr<Scene> MakeLevelScene(EngineView& engine, int levelNumber) {
         std::map<int, float>{{-2, 0.2f}, {-1, 0.5f}, {0, 0.8f}}));
     sm.AddSystem(std::make_unique<ECSEngine::SpawnSystem<COMPONENTS>>());
     sm.AddSystem(std::make_unique<ECSEngine::DebugDrawSystem<COMPONENTS>>());
-    sm.AddSystem(std::make_unique<DoorSystem>(levelNumber));
+    sm.AddSystem(std::make_unique<DoorSystem>(levelNumber, StarsNeeded(levelNumber)));
 
     return gameplay;
 }
