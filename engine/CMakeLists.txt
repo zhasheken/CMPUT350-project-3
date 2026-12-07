@@ -39,6 +39,7 @@ set(ECS_COMPONENT_FILES
     InputComponent.h
     LocationComponent.h
     MovementComponent.h
+    ParticleComponent.h
     RespawnComponent.h
     ScoreComponent.h
     SpawnComponent.h
@@ -54,6 +55,7 @@ set(ECS_SYSTEM_FILES
     CollisionLateSystem.h
     SpawnSystem.h
     MovementSystem.h
+    ParticleSystem.h
     GravitySystem.h
     InputSystem.h
     EventSystem.h
