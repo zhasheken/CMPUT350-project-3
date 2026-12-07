@@ -164,6 +164,25 @@ ECSEngine::SpriteComponent MakeDustSprite(EngineView& engine) {
     return dustSprite;
 }
 
+// load the 0 to 9 sprites
+void RegisterDigitSprites(EngineView& engine, ECSEngine::SpriteID digitSprites[10]) {
+    for (int digit = 0; digit < 10; digit++) {
+        // digits 0 to 4 on one row
+        int digitX = 845 + digit * 65;
+        int digitY = 195;
+
+        // digits 5 to 9 on next row
+        if (digit >= 5) {
+            digitX = (digit - 5) * 65;
+            digitY = 260;
+        }
+
+        ECSEngine::Rect digitSpriteRect{ECSEngine::Point2D(digitX, digitY), 64, 64};
+        digitSprites[digit] = engine.GetSpriteManager().RegisterTexture(
+            gResourcePath + "spritesheet-tiles-default.png", digitSpriteRect);
+    }
+}
+
 // door top and bottom tiles
 void AddDoor(EngineView& engine, Scene& scene, float x, float y,
              const std::string& resourcePath) {
@@ -185,7 +204,29 @@ void AddDoor(EngineView& engine, Scene& scene, float x, float y,
     // bottom half is the doorway
     ECSEngine::EntityID door = entities.CreateEntity("door");
     AddWorldLocationAndSprite(scene, door, x, y, bottomSprite, 64, 64, 1);
+
+    // yellow lock box above the door
+    ECSEngine::Rect lockSource{ECSEngine::Point2D(325, 390), 64, 64};
+    ECSEngine::SpriteID lockSprite =
+        spriteManager.RegisterTexture(resourcePath + "spritesheet-tiles-default.png", lockSource);
+    ECSEngine::EntityID lock = entities.CreateEntity("doorLock");
+    AddWorldLocationAndSprite(scene, lock, x, y - 128.0f, lockSprite, 64, 64, 1);
+
+    // two digits of stars left, above the lock box
     ECSEngine::DoorComponent doorComponent;
+    RegisterDigitSprites(engine, doorComponent.digitSprites);
+    ECSEngine::EntityID tens = entities.CreateEntity("doorTens");
+    AddWorldLocationAndSprite(scene, tens, x - 7.0f, y - 184.0f, doorComponent.digitSprites[0],
+                              48, 48, 1);
+    ECSEngine::EntityID ones = entities.CreateEntity("doorOnes");
+    AddWorldLocationAndSprite(scene, ones, x + 23.0f, y - 184.0f, doorComponent.digitSprites[0],
+                              48, 48, 1);
+
+    // starts locked until enough stars
+    doorComponent.isOpen = false;
+    doorComponent.lockEntity = lock;
+    doorComponent.tensEntity = tens;
+    doorComponent.onesEntity = ones;
     entities.AddComponent(door, doorComponent);
 }
 
@@ -364,25 +405,6 @@ std::unique_ptr<PlayerAnimationSystem> MakePlayerAnimationSystem(EngineView& eng
     return std::make_unique<PlayerAnimationSystem>(idleFrames, walkFrames, jumpFrames);
 }
 
-// load the 0 to 9 sprites
-void RegisterDigitSprites(EngineView& engine, ECSEngine::ScoreComponent& score) {
-    for (int digit = 0; digit < 10; digit++) {
-        // digits 0 to 4 on one row
-        int digitX = 845 + digit * 65;
-        int digitY = 195;
-
-        // digits 5 to 9 on next row
-        if (digit >= 5) {
-            digitX = (digit - 5) * 65;
-            digitY = 260;
-        }
-
-        ECSEngine::Rect digitSpriteRect{ECSEngine::Point2D(digitX, digitY), 64, 64};
-        score.digitTextureID[digit] = engine.GetSpriteManager().RegisterTexture(
-            gResourcePath + "spritesheet-tiles-default.png", digitSpriteRect);
-    }
-}
-
 // one digit fixed on screen
 ECSEngine::EntityID CreateDigitDisplay(Scene& scene, float x, float y,
                                        ECSEngine::SpriteID startingDigitSprite) {
@@ -410,7 +432,7 @@ ECSEngine::EntityID CreateDigitDisplay(Scene& scene, float x, float y,
 void CreateScoreDisplay(EngineView& engine, Scene& scene) {
     ECSEngine::EntityManager<COMPONENTS>& entities = scene.GetEntityManager();
     ECSEngine::ScoreComponent score;
-    RegisterDigitSprites(engine, score);
+    RegisterDigitSprites(engine, score.digitTextureID);
 
     // three digits in the top-left
     for (int digitIndex = 0; digitIndex < 3; digitIndex++) {

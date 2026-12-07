@@ -34,6 +34,62 @@ private:
         return 0;
     }
 
+    // shows stars left on the door
+    void ShowStarsLeft(ECSEngine::EntityManager<COMPONENTS>& entities,
+                       const ECSEngine::DoorComponent& doorComponent, int starsLeft) {
+        if (!entities.HasComponent<ECSEngine::SpriteComponent>(doorComponent.onesEntity) ||
+            !entities.HasComponent<ECSEngine::LocationComponent>(doorComponent.onesEntity) ||
+            !entities.HasComponent<ECSEngine::LocationComponent>(doorComponent.lockEntity)) {
+            return;
+        }
+
+        // two digits, so cap at 99
+        int shownStars = starsLeft;
+        if (shownStars > 99) {
+            shownStars = 99;
+        }
+        const int tensDigit = shownStars / 10;
+        const int onesDigit = shownStars % 10;
+        entities.GetComponent<ECSEngine::SpriteComponent>(doorComponent.onesEntity).textureID =
+            doorComponent.digitSprites[onesDigit];
+
+        const float lockX =
+            entities.GetComponent<ECSEngine::LocationComponent>(doorComponent.lockEntity).loc.x;
+        ECSEngine::LocationComponent& onesLocation =
+            entities.GetComponent<ECSEngine::LocationComponent>(doorComponent.onesEntity);
+
+        // two digits sit side by side
+        if (tensDigit > 0) {
+            onesLocation.loc.x = lockX + 23.0f;
+            if (entities.HasComponent<ECSEngine::SpriteComponent>(doorComponent.tensEntity)) {
+                entities.GetComponent<ECSEngine::SpriteComponent>(doorComponent.tensEntity)
+                    .textureID = doorComponent.digitSprites[tensDigit];
+            }
+            return;
+        }
+
+        // one digit is centered, tens hidden
+        onesLocation.loc.x = lockX + 8.0f;
+        if (entities.HasComponent<ECSEngine::SpriteComponent>(doorComponent.tensEntity)) {
+            entities.RemoveComponent<ECSEngine::SpriteComponent>(doorComponent.tensEntity);
+        }
+    }
+
+    // removes the lock box and number
+    void UnlockDoor(ECSEngine::EntityManager<COMPONENTS>& entities,
+                    ECSEngine::DoorComponent& doorComponent) {
+        doorComponent.isOpen = true;
+        if (entities.IsEntityIDValid(doorComponent.lockEntity)) {
+            entities.RemoveEntity(doorComponent.lockEntity);
+        }
+        if (entities.IsEntityIDValid(doorComponent.tensEntity)) {
+            entities.RemoveEntity(doorComponent.tensEntity);
+        }
+        if (entities.IsEntityIDValid(doorComponent.onesEntity)) {
+            entities.RemoveEntity(doorComponent.onesEntity);
+        }
+    }
+
     // true if a player touches the area
     bool PlayerTouches(ECSEngine::EntityManager<COMPONENTS>& entities,
                        const ECSEngine::Rect& doorArea) {
@@ -82,13 +138,8 @@ public:
             entities.GetComponentStorage<ECSEngine::DoorComponent>();
         const int levelScore = LevelScore(entities);
 
-        // doors stay locked without enough stars
-        if (levelScore < mStarsNeeded) {
-            return ECSEngine::kContinue;
-        }
-
         for (size_t i = 0; i < doors.Size(); i++) {
-            if (!doors.IsValid(i) || !doors.Get(i).isOpen) {
+            if (!doors.IsValid(i)) {
                 continue;
             }
 
@@ -96,6 +147,18 @@ public:
             if (!entities.HasComponent<ECSEngine::LocationComponent>(door) ||
                 !entities.HasComponent<ECSEngine::SpriteComponent>(door)) {
                 continue;
+            }
+
+            // locked doors show the stars left
+            ECSEngine::DoorComponent& doorComponent = doors.Get(i);
+            if (!doorComponent.isOpen && levelScore < mStarsNeeded) {
+                ShowStarsLeft(entities, doorComponent, mStarsNeeded - levelScore);
+                continue;
+            }
+
+            // enough stars removes the lock
+            if (!doorComponent.isOpen) {
+                UnlockDoor(entities, doorComponent);
             }
 
             // door area is its sprite
