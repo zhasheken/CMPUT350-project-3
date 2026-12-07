@@ -43,7 +43,7 @@ std::shared_ptr<Scene> MakePauseScene(ECSEngine::EngineView<COMPONENTS>& engine)
 std::shared_ptr<Scene> MakeMenuScene(EngineView& engine);
 
 // level scene, built in main.cpp
-std::shared_ptr<Scene> MakeLevelScene(EngineView& engine, int levelNumber);
+std::shared_ptr<Scene> MakeLevelScene(EngineView& engine, int levelNumber, int grandTotal);
 
 // map loader, also in main.cpp
 float LoadMap(EngineView& engine, Scene& scene, const std::string& resourcePath,

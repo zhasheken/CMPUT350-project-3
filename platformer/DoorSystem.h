@@ -19,6 +19,7 @@ class DoorSystem : public ECSEngine::System<COMPONENTS> {
 private:
     int mLevelNumber;
     int mStarsNeeded;
+    int mGrandTotal;
 
     // stars collected in this level
     int LevelScore(ECSEngine::EntityManager<COMPONENTS>& entities) {
@@ -65,8 +66,8 @@ private:
     }
 
 public:
-    DoorSystem(int levelNumber, int starsNeeded)
-        : mLevelNumber(levelNumber), mStarsNeeded(starsNeeded) {}
+    DoorSystem(int levelNumber, int starsNeeded, int grandTotal)
+        : mLevelNumber(levelNumber), mStarsNeeded(starsNeeded), mGrandTotal(grandTotal) {}
 
     // returns this system's name
     const std::string& GetName() const override {
@@ -79,9 +80,10 @@ public:
         ECSEngine::EntityManager<COMPONENTS>& entities = scene->GetEntityManager();
         ECSEngine::ComponentStorage<ECSEngine::DoorComponent>& doors =
             entities.GetComponentStorage<ECSEngine::DoorComponent>();
+        const int levelScore = LevelScore(entities);
 
         // doors stay locked without enough stars
-        if (LevelScore(entities) < mStarsNeeded) {
+        if (levelScore < mStarsNeeded) {
             return ECSEngine::kContinue;
         }
 
@@ -111,9 +113,12 @@ public:
             ECSEngine::Rect bounds = window.GetWindowBounds();
             window.SetWorldCenter(ECSEngine::Point2D(bounds.width / 2.0f, bounds.height / 2.0f));
 
+            // add this level's stars to the total
+            const int newTotal = mGrandTotal + levelScore;
+
             // last level returns to the menu
             if (mLevelNumber < kLastLevel) {
-                engine->AddScene(MakeLevelScene(*engine, mLevelNumber + 1));
+                engine->AddScene(MakeLevelScene(*engine, mLevelNumber + 1, newTotal));
             }
             return ECSEngine::kExit;
         }

@@ -37,6 +37,8 @@
 #include "SpawnSystem.h"
 #include "SpriteComponent.h"
 #include "SpriteSystem.h"
+#include "TextComponent.h"
+#include "TextSystem.h"
 
 std::string gResourcePath = "../assets/";
 
@@ -440,6 +442,25 @@ void HandleCamera(Scene& scene, ECSEngine::EntityID player) {
     entities.AddComponent(camera, follower);
 }
 
+// total from earlier levels, under score
+void CreateTotalDisplay(Scene& scene, int grandTotal) {
+    ECSEngine::EntityManager<COMPONENTS>& entities = scene.GetEntityManager();
+
+    // centered under the three digits
+    ECSEngine::EntityID total = entities.CreateEntity("grandTotal");
+    ECSEngine::LocationComponent location;
+    location.loc.x = 70.0f;
+    location.loc.y = 78.0f;
+    entities.AddComponent(total, location);
+
+    ECSEngine::TextComponent text;
+    text.text = "TOTAL " + std::to_string(grandTotal);
+    text.fontName = "future";
+    text.size = 16;
+    text.color = sf::Color::White;
+    entities.AddComponent(total, text);
+}
+
 // stars that open each level's door
 int StarsNeeded(int levelNumber) {
     if (levelNumber == 1) {
@@ -450,7 +471,7 @@ int StarsNeeded(int levelNumber) {
     return 0;
 }
 
-std::shared_ptr<Scene> MakeLevelScene(EngineView& engine, int levelNumber) {
+std::shared_ptr<Scene> MakeLevelScene(EngineView& engine, int levelNumber, int grandTotal) {
     // gameplay runs in one scene
     std::shared_ptr<Scene> gameplay = engine.MakeScene();
     Scene& scene = *gameplay;
@@ -478,6 +499,7 @@ std::shared_ptr<Scene> MakeLevelScene(EngineView& engine, int levelNumber) {
 
     // Setup score component
     CreateScoreDisplay(engine, scene);
+    CreateTotalDisplay(scene, grandTotal);
 
     // Setup Camera
     HandleCamera(scene, player);
@@ -497,9 +519,10 @@ std::shared_ptr<Scene> MakeLevelScene(EngineView& engine, int levelNumber) {
     sm.AddSystem(MakePlayerAnimationSystem(engine));
     sm.AddSystem(std::make_unique<ECSEngine::SpriteSystem<COMPONENTS>>(
         std::map<int, float>{{-2, 0.2f}, {-1, 0.5f}, {0, 0.8f}}));
+    sm.AddSystem(std::make_unique<ECSEngine::TextSystem<COMPONENTS>>());
     sm.AddSystem(std::make_unique<ECSEngine::SpawnSystem<COMPONENTS>>());
     sm.AddSystem(std::make_unique<ECSEngine::DebugDrawSystem<COMPONENTS>>());
-    sm.AddSystem(std::make_unique<DoorSystem>(levelNumber, StarsNeeded(levelNumber)));
+    sm.AddSystem(std::make_unique<DoorSystem>(levelNumber, StarsNeeded(levelNumber), grandTotal));
 
     return gameplay;
 }
