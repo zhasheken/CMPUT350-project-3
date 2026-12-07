@@ -76,6 +76,23 @@ void AddSolidObstacleCollision(Scene& scene, ECSEngine::EntityID entity,
     scene.GetEntityManager().AddComponent(entity, collision);
 }
 
+// invisible wall above the map
+void AddCeiling(Scene& scene, int topRow, float levelWidth) {
+    ECSEngine::EntityManager<COMPONENTS>& entities = scene.GetEntityManager();
+    ECSEngine::EntityID ceiling = entities.CreateEntity("ceiling");
+
+    // sits just above the top row
+    float topRowY = static_cast<float>(topRow) * 64.0f;
+    ECSEngine::LocationComponent location;
+    location.loc.x = 0.0f;
+    location.loc.y = topRowY - 64.0f;
+    entities.AddComponent(ceiling, location);
+
+    // solid but has no sprite
+    ECSEngine::Rect ceilingBox{ECSEngine::Point2D(0, 0), levelWidth, 64};
+    AddSolidObstacleCollision(scene, ceiling, ceilingBox);
+}
+
 // make an entity spawn stars
 void AddStarSpawn(EngineView& engine, Scene& scene, ECSEngine::EntityID entity,
                   const std::string& resourcePath) {
@@ -96,6 +113,29 @@ void AddStarSpawn(EngineView& engine, Scene& scene, ECSEngine::EntityID entity,
     spawn.timeBetweenSpawns = 60;
     spawn.totalSpawns = 20;
     scene.GetEntityManager().AddComponent(entity, spawn);
+}
+
+// place a star that stays still
+void AddCollectableStar(EngineView& engine, Scene& scene, float x, float y,
+                        const std::string& resourcePath) {
+    ECSEngine::EntityManager<COMPONENTS>& entities = scene.GetEntityManager();
+    ECSEngine::EntityID star = entities.CreateEntity("star");
+
+    // star sprite in the sheet
+    ECSEngine::Rect starSource{ECSEngine::Point2D(195, 455), 64, 64};
+    ECSEngine::SpriteID starSprite = engine.GetSpriteManager().RegisterTexture(
+        resourcePath + "spritesheet-tiles-default.png", starSource);
+    AddWorldLocationAndSprite(scene, star, x, y, starSprite, 64, 64, 1);
+    entities.GetComponent<ECSEngine::SpriteComponent>(star).shader =
+        scene.GetShaderManager().GetShader("pulsingStars");
+
+    // collectable but not moving
+    ECSEngine::CollisionComponent starCollision;
+    starCollision.collisionBox = ECSEngine::Rect{ECSEngine::Point2D(0, 0), 64, 64};
+    entities.AddComponent(star, starCollision);
+
+    ECSEngine::MovementComponent starMovement;
+    entities.AddComponent(star, starMovement);
 }
 
 // sprite for the landing dust
@@ -195,10 +235,18 @@ void LoadMap(EngineView& engine, Scene& scene, const std::string& resourcePath,
                 continue;
             }
 
-            // place the tile in the world
-            ECSEngine::EntityID tile = entities.CreateEntity("tile");
+            // tile position in the world
             float x = originX + column * tileWidth;
             float y = originY + row * tileHeight;
+
+            // stars are pickups not tiles
+            if (symbol == '*') {
+                AddCollectableStar(engine, scene, x, y, resourcePath);
+                continue;
+            }
+
+            // place the tile in the world
+            ECSEngine::EntityID tile = entities.CreateEntity("tile");
             AddWorldLocationAndSprite(scene, tile, x, y, spriteIDs[symbol], tileWidth,
                                       tileHeight, layer);
 
@@ -229,7 +277,7 @@ ECSEngine::EntityID SetupPlayer(EngineView& engine, Scene& scene) {
     ECSEngine::Rect playerSource{ECSEngine::Point2D(258, 774), 128, 128};
     ECSEngine::SpriteID playerSprite = engine.GetSpriteManager().RegisterTexture(
         gResourcePath + "spritesheet-characters-default.png", playerSource);
-    AddWorldLocationAndSprite(scene, player, 13 * 64, 4 * 64, playerSprite, 64, 64, 1);
+    AddWorldLocationAndSprite(scene, player, 13 * 64, 10 * 64, playerSprite, 64, 64, 1);
 
     // box around the body only
     ECSEngine::CollisionComponent playerCollision;
@@ -251,29 +299,6 @@ ECSEngine::EntityID SetupPlayer(EngineView& engine, Scene& scene) {
     entities.AddComponent(player, playerRespawn);
 
     return player;
-}
-
-// place a star that stays still
-void AddCollectableStar(EngineView& engine, Scene& scene, float x, float y,
-                        const std::string& resourcePath) {
-    ECSEngine::EntityManager<COMPONENTS>& entities = scene.GetEntityManager();
-    ECSEngine::EntityID star = entities.CreateEntity("star");
-
-    // star sprite in the sheet
-    ECSEngine::Rect starSource{ECSEngine::Point2D(195, 455), 64, 64};
-    ECSEngine::SpriteID starSprite = engine.GetSpriteManager().RegisterTexture(
-        resourcePath + "spritesheet-tiles-default.png", starSource);
-    AddWorldLocationAndSprite(scene, star, x, y, starSprite, 64, 64, 1);
-    entities.GetComponent<ECSEngine::SpriteComponent>(star).shader =
-        scene.GetShaderManager().GetShader("pulsingStars");
-
-    // collectable but not moving
-    ECSEngine::CollisionComponent starCollision;
-    starCollision.collisionBox = ECSEngine::Rect{ECSEngine::Point2D(0, 0), 64, 64};
-    entities.AddComponent(star, starCollision);
-
-    ECSEngine::MovementComponent starMovement;
-    entities.AddComponent(star, starMovement);
 }
 
 // load the 0 to 9 sprites
@@ -341,9 +366,12 @@ void HandleCamera(Scene& scene, ECSEngine::EntityID player) {
 
     // start on the current view
     ECSEngine::CameraComponent cameraComponent;
-    cameraComponent.position = ECSEngine::Point2D(512, 384);
+    // fixed height shows more sky
+    cameraComponent.position = ECSEngine::Point2D(512, 808);
     cameraComponent.worldUnitsPerPixel = 1.0f;
-    cameraComponent.speed = 0.1f;
+    cameraComponent.speed = 0.15f;
+    // respawn returns camera here
+    cameraComponent.startPosition = cameraComponent.position;
     entities.AddComponent(camera, cameraComponent);
 
     // follow the player
@@ -368,14 +396,14 @@ std::shared_ptr<Scene> MakeLevelScene(EngineView& engine) {
     LoadMap(engine, scene, gResourcePath, "sky-far.map", -2);
     LoadMap(engine, scene, gResourcePath, "sky-mid.map", -1);
     LoadMap(engine, scene, gResourcePath, "sky-near.map", 0);
-    LoadMap(engine, scene, gResourcePath, "world.map", 1);
+    LoadMap(engine, scene, gResourcePath, "level1.map", 1);
+
+    // stop climbing over the walls
+    // player cannot go above row 3
+    AddCeiling(scene, 3, 128 * 64);
 
     // Place player
     ECSEngine::EntityID player = SetupPlayer(engine, scene);
-
-    // star past the last wall
-    // right of column 53, wall middle
-    AddCollectableStar(engine, scene, 54 * 64, 5 * 64, gResourcePath);
 
     // Setup score component
     CreateScoreDisplay(engine, scene);

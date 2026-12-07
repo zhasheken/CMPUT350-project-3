@@ -12,6 +12,12 @@ struct CameraComponent {
     Rect softExclusion{};  // [screen coordinates] Area where the camera is allowed to go (but will
                            // scroll out)
     float speed{};
+
+    // how far the camera leads
+    float lookAhead{};
+
+    // where the camera starts
+    Point2D startPosition{};
 };
 
 }  // namespace ECSEngine
