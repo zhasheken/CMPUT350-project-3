@@ -32,6 +32,26 @@ inline Point2D ParallaxOffset(const Point2D& cameraCenter, const Point2D& camera
     return Point2D((1.0f - factor) * cameraDeltaX, 0.0f);
 }
 
+// moves to the next frame when due
+inline void AdvanceAnimation(SpriteComponent& sprite) {
+    if (sprite.animationFrames.empty()) {
+        return;
+    }
+
+    sprite.animationTicks++;
+    if (sprite.animationTicks < sprite.ticksPerFrame) {
+        return;
+    }
+    sprite.animationTicks = 0;
+
+    // after the last frame, loop back
+    sprite.currentFrame++;
+    if (sprite.currentFrame >= sprite.animationFrames.size()) {
+        sprite.currentFrame = 0;
+    }
+    sprite.textureID = sprite.animationFrames[sprite.currentFrame];
+}
+
 inline std::array<sf::Vertex, 6> BuildQuad(const Rect& drawRect, const sf::IntRect& texRect,
                                            bool flipX, const sf::Color& tint) {
     const float left = drawRect.topLeft.x;
@@ -120,6 +140,7 @@ public:
 
             // bounds are relative to the location
             SpriteComponent& spriteComponent = sprites.Get(i);
+            SpriteSystemDetail::AdvanceAnimation(spriteComponent);
             Point2D location = entities.template GetComponent<LocationComponent>(owner).loc;
             Rect drawRect = spriteComponent.bounds;
             drawRect.topLeft.x += location.x;
