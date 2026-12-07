@@ -14,6 +14,8 @@
 #include "CollisionLateSystem.h"
 #include "CollisionSystem.h"
 #include "DebugDrawSystem.h"
+#include "DoorComponent.h"
+#include "DoorSystem.h"
 #include "ECSEngine.h"
 #include "EventSystem.h"
 #include "GravityComponent.h"
@@ -159,9 +161,34 @@ ECSEngine::SpriteComponent MakeDustSprite(EngineView& engine) {
     return dustSprite;
 }
 
+// door top and bottom tiles
+void AddDoor(EngineView& engine, Scene& scene, float x, float y,
+             const std::string& resourcePath) {
+    ECSEngine::EntityManager<COMPONENTS>& entities = scene.GetEntityManager();
+    ECSEngine::SpriteManager& spriteManager = engine.GetSpriteManager();
+
+    // open door sprites in the sheet
+    ECSEngine::Rect topSource{ECSEngine::Point2D(520, 130), 64, 64};
+    ECSEngine::Rect bottomSource{ECSEngine::Point2D(455, 130), 64, 64};
+    ECSEngine::SpriteID topSprite =
+        spriteManager.RegisterTexture(resourcePath + "spritesheet-tiles-default.png", topSource);
+    ECSEngine::SpriteID bottomSprite =
+        spriteManager.RegisterTexture(resourcePath + "spritesheet-tiles-default.png", bottomSource);
+
+    // top half is only decoration
+    ECSEngine::EntityID doorTop = entities.CreateEntity("doorTop");
+    AddWorldLocationAndSprite(scene, doorTop, x, y - 64.0f, topSprite, 64, 64, 1);
+
+    // bottom half is the doorway
+    ECSEngine::EntityID door = entities.CreateEntity("door");
+    AddWorldLocationAndSprite(scene, door, x, y, bottomSprite, 64, 64, 1);
+    ECSEngine::DoorComponent doorComponent;
+    entities.AddComponent(door, doorComponent);
+}
+
 // build entities from a map file
-void LoadMap(EngineView& engine, Scene& scene, const std::string& resourcePath,
-             const std::string& mapFile, int layer) {
+float LoadMap(EngineView& engine, Scene& scene, const std::string& resourcePath,
+              const std::string& mapFile, int layer) {
     ECSEngine::SpriteManager& spriteManager = engine.GetSpriteManager();
     ECSEngine::EntityManager<COMPONENTS>& entities = scene.GetEntityManager();
 
@@ -169,7 +196,7 @@ void LoadMap(EngineView& engine, Scene& scene, const std::string& resourcePath,
     std::ifstream file(resourcePath + mapFile);
     if (!file) {
         std::cerr << "Could not open map: " << resourcePath + mapFile << "\n";
-        return;
+        return 0.0f;
     }
 
     // read the dictionary type
@@ -220,7 +247,7 @@ void LoadMap(EngineView& engine, Scene& scene, const std::string& resourcePath,
     // stop if the header failed
     if (!file) {
         std::cerr << "Could not read map header: " << resourcePath + mapFile << "\n";
-        return;
+        return 0.0f;
     }
 
     // one entity per tile
@@ -247,6 +274,12 @@ void LoadMap(EngineView& engine, Scene& scene, const std::string& resourcePath,
                 continue;
             }
 
+            // doors lead to the next level
+            if (symbol == 'D') {
+                AddDoor(engine, scene, x, y, resourcePath);
+                continue;
+            }
+
             // place the tile in the world
             ECSEngine::EntityID tile = entities.CreateEntity("tile");
             AddWorldLocationAndSprite(scene, tile, x, y, spriteIDs[symbol], tileWidth,
@@ -268,6 +301,9 @@ void LoadMap(EngineView& engine, Scene& scene, const std::string& resourcePath,
             }
         }
     }
+
+    // map width in pixels
+    return static_cast<float>(gridWidth) * tileWidth;
 }
 
 // player with all its components
@@ -404,7 +440,7 @@ void HandleCamera(Scene& scene, ECSEngine::EntityID player) {
     entities.AddComponent(camera, follower);
 }
 
-std::shared_ptr<Scene> MakeLevelScene(EngineView& engine) {
+std::shared_ptr<Scene> MakeLevelScene(EngineView& engine, int levelNumber) {
     // gameplay runs in one scene
     std::shared_ptr<Scene> gameplay = engine.MakeScene();
     Scene& scene = *gameplay;
@@ -420,11 +456,12 @@ std::shared_ptr<Scene> MakeLevelScene(EngineView& engine) {
     LoadMap(engine, scene, gResourcePath, "sky-far.map", -2);
     LoadMap(engine, scene, gResourcePath, "sky-mid.map", -1);
     LoadMap(engine, scene, gResourcePath, "sky-near.map", 0);
-    LoadMap(engine, scene, gResourcePath, "level1.map", 1);
+    const std::string levelMap = "level" + std::to_string(levelNumber) + ".map";
+    const float levelWidth = LoadMap(engine, scene, gResourcePath, levelMap, 1);
 
     // stop climbing over the walls
     // player cannot go above row 3
-    AddCeiling(scene, 3, 128 * 64);
+    AddCeiling(scene, 3, levelWidth);
 
     // Place player
     ECSEngine::EntityID player = SetupPlayer(engine, scene);
@@ -452,6 +489,7 @@ std::shared_ptr<Scene> MakeLevelScene(EngineView& engine) {
         std::map<int, float>{{-2, 0.2f}, {-1, 0.5f}, {0, 0.8f}}));
     sm.AddSystem(std::make_unique<ECSEngine::SpawnSystem<COMPONENTS>>());
     sm.AddSystem(std::make_unique<ECSEngine::DebugDrawSystem<COMPONENTS>>());
+    sm.AddSystem(std::make_unique<DoorSystem>(levelNumber));
 
     return gameplay;
 }

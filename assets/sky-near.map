@@ -1,7 +1,7 @@
 dictionary 1
 g spritesheet-backgrounds-default.png 771 514 256 256
-map origin 0 896 tile 256 256 size 30 4
-gggggggggggggggggggggggggggggg
-gggggggggggggggggggggggggggggg
-gggggggggggggggggggggggggggggg
-gggggggggggggggggggggggggggggg
+map origin 0 896 tile 256 256 size 60 4
+gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg
+gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg
+gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg
+gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg

@@ -8,6 +8,7 @@
 #include "CameraFollowerComponent.h"
 #include "CameraShakeComponent.h"
 #include "CollisionComponent.h"
+#include "DoorComponent.h"
 #include "ECSEngine.h"
 #include "GravityComponent.h"
 #include "InputComponent.h"
@@ -26,7 +27,8 @@
         ECSEngine::SpriteComponent, ECSEngine::SpawnComponent, ECSEngine::CameraComponent,       \
         ECSEngine::CameraFollowerComponent, ECSEngine::InputComponent,                           \
         ECSEngine::GravityComponent, ECSEngine::CameraShakeComponent, ECSEngine::ScoreComponent, \
-        ECSEngine::RespawnComponent, ECSEngine::TextComponent, ECSEngine::ParticleComponent
+        ECSEngine::RespawnComponent, ECSEngine::TextComponent, ECSEngine::ParticleComponent,     \
+        ECSEngine::DoorComponent
 using Engine = ECSEngine::ECSEngine<COMPONENTS>;
 using Scene = ECSEngine::SceneView<COMPONENTS>;
 using EngineView = ECSEngine::EngineView<COMPONENTS>;
@@ -41,10 +43,10 @@ std::shared_ptr<Scene> MakePauseScene(ECSEngine::EngineView<COMPONENTS>& engine)
 std::shared_ptr<Scene> MakeMenuScene(EngineView& engine);
 
 // level scene, built in main.cpp
-std::shared_ptr<Scene> MakeLevelScene(EngineView& engine);
+std::shared_ptr<Scene> MakeLevelScene(EngineView& engine, int levelNumber);
 
 // map loader, also in main.cpp
-void LoadMap(EngineView& engine, Scene& scene, const std::string& resourcePath,
-             const std::string& mapFile, int layer);
+float LoadMap(EngineView& engine, Scene& scene, const std::string& resourcePath,
+              const std::string& mapFile, int layer);
 
 #endif  // SCENES_H

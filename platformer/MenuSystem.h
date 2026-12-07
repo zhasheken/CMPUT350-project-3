@@ -52,7 +52,7 @@ public:
         if (mMode == kInMenu) {
             // Enter starts a new game
             if (Pressed(scene, ECSEngine::Key::Enter)) {
-                engine->AddScene(MakeLevelScene(*engine));
+                engine->AddScene(MakeLevelScene(*engine, 1));
             }
 
             // Esc closes the game
