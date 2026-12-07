@@ -35,6 +35,7 @@ set(ECS_COMPONENT_FILES
     CameraFollowerComponent.h
     CameraShakeComponent.h
     CollisionComponent.h
+    DoorComponent.h
     GravityComponent.h
     InputComponent.h
     LocationComponent.h

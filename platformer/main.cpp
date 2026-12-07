@@ -14,6 +14,8 @@
 #include "CollisionLateSystem.h"
 #include "CollisionSystem.h"
 #include "DebugDrawSystem.h"
+#include "DoorComponent.h"
+#include "DoorSystem.h"
 #include "ECSEngine.h"
 #include "EventSystem.h"
 #include "GravityComponent.h"
@@ -35,6 +37,9 @@
 #include "SpawnSystem.h"
 #include "SpriteComponent.h"
 #include "SpriteSystem.h"
+#include "TextComponent.h"
+#include "TextSystem.h"
+#include "TotalDisplaySystem.h"
 
 std::string gResourcePath = "../assets/";
 
@@ -159,9 +164,75 @@ ECSEngine::SpriteComponent MakeDustSprite(EngineView& engine) {
     return dustSprite;
 }
 
+// load the 0 to 9 sprites
+void RegisterDigitSprites(EngineView& engine, ECSEngine::SpriteID digitSprites[10]) {
+    for (int digit = 0; digit < 10; digit++) {
+        // digits 0 to 4 on one row
+        int digitX = 845 + digit * 65;
+        int digitY = 195;
+
+        // digits 5 to 9 on next row
+        if (digit >= 5) {
+            digitX = (digit - 5) * 65;
+            digitY = 260;
+        }
+
+        ECSEngine::Rect digitSpriteRect{ECSEngine::Point2D(digitX, digitY), 64, 64};
+        digitSprites[digit] = engine.GetSpriteManager().RegisterTexture(
+            gResourcePath + "spritesheet-tiles-default.png", digitSpriteRect);
+    }
+}
+
+// door top and bottom tiles
+void AddDoor(EngineView& engine, Scene& scene, float x, float y,
+             const std::string& resourcePath) {
+    ECSEngine::EntityManager<COMPONENTS>& entities = scene.GetEntityManager();
+    ECSEngine::SpriteManager& spriteManager = engine.GetSpriteManager();
+
+    // open door sprites in the sheet
+    ECSEngine::Rect topSource{ECSEngine::Point2D(520, 130), 64, 64};
+    ECSEngine::Rect bottomSource{ECSEngine::Point2D(455, 130), 64, 64};
+    ECSEngine::SpriteID topSprite =
+        spriteManager.RegisterTexture(resourcePath + "spritesheet-tiles-default.png", topSource);
+    ECSEngine::SpriteID bottomSprite =
+        spriteManager.RegisterTexture(resourcePath + "spritesheet-tiles-default.png", bottomSource);
+
+    // top half is only decoration
+    ECSEngine::EntityID doorTop = entities.CreateEntity("doorTop");
+    AddWorldLocationAndSprite(scene, doorTop, x, y - 64.0f, topSprite, 64, 64, 1);
+
+    // bottom half is the doorway
+    ECSEngine::EntityID door = entities.CreateEntity("door");
+    AddWorldLocationAndSprite(scene, door, x, y, bottomSprite, 64, 64, 1);
+
+    // yellow lock box above the door
+    ECSEngine::Rect lockSource{ECSEngine::Point2D(325, 390), 64, 64};
+    ECSEngine::SpriteID lockSprite =
+        spriteManager.RegisterTexture(resourcePath + "spritesheet-tiles-default.png", lockSource);
+    ECSEngine::EntityID lock = entities.CreateEntity("doorLock");
+    AddWorldLocationAndSprite(scene, lock, x, y - 128.0f, lockSprite, 64, 64, 1);
+
+    // two digits of stars left, above the lock box
+    ECSEngine::DoorComponent doorComponent;
+    RegisterDigitSprites(engine, doorComponent.digitSprites);
+    ECSEngine::EntityID tens = entities.CreateEntity("doorTens");
+    AddWorldLocationAndSprite(scene, tens, x - 7.0f, y - 184.0f, doorComponent.digitSprites[0],
+                              48, 48, 1);
+    ECSEngine::EntityID ones = entities.CreateEntity("doorOnes");
+    AddWorldLocationAndSprite(scene, ones, x + 23.0f, y - 184.0f, doorComponent.digitSprites[0],
+                              48, 48, 1);
+
+    // starts locked until enough stars
+    doorComponent.isOpen = false;
+    doorComponent.lockEntity = lock;
+    doorComponent.tensEntity = tens;
+    doorComponent.onesEntity = ones;
+    entities.AddComponent(door, doorComponent);
+}
+
 // build entities from a map file
-void LoadMap(EngineView& engine, Scene& scene, const std::string& resourcePath,
-             const std::string& mapFile, int layer) {
+float LoadMap(EngineView& engine, Scene& scene, const std::string& resourcePath,
+              const std::string& mapFile, int layer) {
     ECSEngine::SpriteManager& spriteManager = engine.GetSpriteManager();
     ECSEngine::EntityManager<COMPONENTS>& entities = scene.GetEntityManager();
 
@@ -169,7 +240,7 @@ void LoadMap(EngineView& engine, Scene& scene, const std::string& resourcePath,
     std::ifstream file(resourcePath + mapFile);
     if (!file) {
         std::cerr << "Could not open map: " << resourcePath + mapFile << "\n";
-        return;
+        return 0.0f;
     }
 
     // read the dictionary type
@@ -220,7 +291,7 @@ void LoadMap(EngineView& engine, Scene& scene, const std::string& resourcePath,
     // stop if the header failed
     if (!file) {
         std::cerr << "Could not read map header: " << resourcePath + mapFile << "\n";
-        return;
+        return 0.0f;
     }
 
     // one entity per tile
@@ -247,6 +318,12 @@ void LoadMap(EngineView& engine, Scene& scene, const std::string& resourcePath,
                 continue;
             }
 
+            // doors lead to the next level
+            if (symbol == 'D') {
+                AddDoor(engine, scene, x, y, resourcePath);
+                continue;
+            }
+
             // place the tile in the world
             ECSEngine::EntityID tile = entities.CreateEntity("tile");
             AddWorldLocationAndSprite(scene, tile, x, y, spriteIDs[symbol], tileWidth,
@@ -268,6 +345,9 @@ void LoadMap(EngineView& engine, Scene& scene, const std::string& resourcePath,
             }
         }
     }
+
+    // map width in pixels
+    return static_cast<float>(gridWidth) * tileWidth;
 }
 
 // player with all its components
@@ -325,25 +405,6 @@ std::unique_ptr<PlayerAnimationSystem> MakePlayerAnimationSystem(EngineView& eng
     return std::make_unique<PlayerAnimationSystem>(idleFrames, walkFrames, jumpFrames);
 }
 
-// load the 0 to 9 sprites
-void RegisterDigitSprites(EngineView& engine, ECSEngine::ScoreComponent& score) {
-    for (int digit = 0; digit < 10; digit++) {
-        // digits 0 to 4 on one row
-        int digitX = 845 + digit * 65;
-        int digitY = 195;
-
-        // digits 5 to 9 on next row
-        if (digit >= 5) {
-            digitX = (digit - 5) * 65;
-            digitY = 260;
-        }
-
-        ECSEngine::Rect digitSpriteRect{ECSEngine::Point2D(digitX, digitY), 64, 64};
-        score.digitTextureID[digit] = engine.GetSpriteManager().RegisterTexture(
-            gResourcePath + "spritesheet-tiles-default.png", digitSpriteRect);
-    }
-}
-
 // one digit fixed on screen
 ECSEngine::EntityID CreateDigitDisplay(Scene& scene, float x, float y,
                                        ECSEngine::SpriteID startingDigitSprite) {
@@ -371,7 +432,7 @@ ECSEngine::EntityID CreateDigitDisplay(Scene& scene, float x, float y,
 void CreateScoreDisplay(EngineView& engine, Scene& scene) {
     ECSEngine::EntityManager<COMPONENTS>& entities = scene.GetEntityManager();
     ECSEngine::ScoreComponent score;
-    RegisterDigitSprites(engine, score);
+    RegisterDigitSprites(engine, score.digitTextureID);
 
     // three digits in the top-left
     for (int digitIndex = 0; digitIndex < 3; digitIndex++) {
@@ -404,7 +465,38 @@ void HandleCamera(Scene& scene, ECSEngine::EntityID player) {
     entities.AddComponent(camera, follower);
 }
 
-std::shared_ptr<Scene> MakeLevelScene(EngineView& engine) {
+// total from earlier levels, under score
+ECSEngine::EntityID CreateTotalDisplay(Scene& scene, int grandTotal) {
+    ECSEngine::EntityManager<COMPONENTS>& entities = scene.GetEntityManager();
+
+    // centered under the three digits
+    ECSEngine::EntityID total = entities.CreateEntity("grandTotal");
+    ECSEngine::LocationComponent location;
+    location.loc.x = 70.0f;
+    location.loc.y = 78.0f;
+    entities.AddComponent(total, location);
+
+    ECSEngine::TextComponent text;
+    text.text = "TOTAL " + std::to_string(grandTotal);
+    text.fontName = "future";
+    text.size = 16;
+    text.color = sf::Color::White;
+    entities.AddComponent(total, text);
+
+    return total;
+}
+
+// stars that open each level's door
+int StarsNeeded(int levelNumber) {
+    if (levelNumber == 1) {
+        return 4;
+    }
+
+    // blank levels have no stars yet
+    return 0;
+}
+
+std::shared_ptr<Scene> MakeLevelScene(EngineView& engine, int levelNumber, int grandTotal) {
     // gameplay runs in one scene
     std::shared_ptr<Scene> gameplay = engine.MakeScene();
     Scene& scene = *gameplay;
@@ -420,17 +512,19 @@ std::shared_ptr<Scene> MakeLevelScene(EngineView& engine) {
     LoadMap(engine, scene, gResourcePath, "sky-far.map", -2);
     LoadMap(engine, scene, gResourcePath, "sky-mid.map", -1);
     LoadMap(engine, scene, gResourcePath, "sky-near.map", 0);
-    LoadMap(engine, scene, gResourcePath, "level1.map", 1);
+    const std::string levelMap = "level" + std::to_string(levelNumber) + ".map";
+    const float levelWidth = LoadMap(engine, scene, gResourcePath, levelMap, 1);
 
     // stop climbing over the walls
     // player cannot go above row 3
-    AddCeiling(scene, 3, 128 * 64);
+    AddCeiling(scene, 3, levelWidth);
 
     // Place player
     ECSEngine::EntityID player = SetupPlayer(engine, scene);
 
     // Setup score component
     CreateScoreDisplay(engine, scene);
+    ECSEngine::EntityID totalText = CreateTotalDisplay(scene, grandTotal);
 
     // Setup Camera
     HandleCamera(scene, player);
@@ -446,12 +540,15 @@ std::shared_ptr<Scene> MakeLevelScene(EngineView& engine) {
     sm.AddSystem(std::make_unique<ECSEngine::CollisionSystem<COMPONENTS>>(MakeDustSprite(engine)));
     sm.AddSystem(std::make_unique<ECSEngine::ParticleSystem<COMPONENTS>>());
     sm.AddSystem(std::make_unique<ECSEngine::ScoreSystem<COMPONENTS>>());
+    sm.AddSystem(std::make_unique<TotalDisplaySystem>(grandTotal, totalText));
     sm.AddSystem(std::make_unique<ECSEngine::CameraSystem<COMPONENTS>>());
     sm.AddSystem(MakePlayerAnimationSystem(engine));
     sm.AddSystem(std::make_unique<ECSEngine::SpriteSystem<COMPONENTS>>(
         std::map<int, float>{{-2, 0.2f}, {-1, 0.5f}, {0, 0.8f}}));
+    sm.AddSystem(std::make_unique<ECSEngine::TextSystem<COMPONENTS>>());
     sm.AddSystem(std::make_unique<ECSEngine::SpawnSystem<COMPONENTS>>());
     sm.AddSystem(std::make_unique<ECSEngine::DebugDrawSystem<COMPONENTS>>());
+    sm.AddSystem(std::make_unique<DoorSystem>(levelNumber, StarsNeeded(levelNumber), grandTotal));
 
     return gameplay;
 }
