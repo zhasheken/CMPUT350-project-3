@@ -36,7 +36,7 @@
 std::string gResourcePath = "../assets/";
 
 // every sound the game plays
-void LoadSounds(Engine& engine) {
+void LoadSounds(EngineView& engine) {
     engine.GetSoundManager().RegisterSound(gResourcePath + "footstep_grass_003.ogg", "land");
     engine.GetSoundManager().RegisterSound(gResourcePath + "sfx_gem.ogg", "star");
     engine.GetSoundManager().RegisterSound(gResourcePath + "sfx_jump.ogg", "jump");
@@ -76,7 +76,7 @@ void AddSolidObstacleCollision(Scene& scene, ECSEngine::EntityID entity,
 }
 
 // make an entity spawn stars
-void AddStarSpawn(Engine& engine, Scene& scene, ECSEngine::EntityID entity,
+void AddStarSpawn(EngineView& engine, Scene& scene, ECSEngine::EntityID entity,
                   const std::string& resourcePath) {
     // star sprite in the sheet
     ECSEngine::Rect starSource{ECSEngine::Point2D(195, 455), 64, 64};
@@ -98,7 +98,7 @@ void AddStarSpawn(Engine& engine, Scene& scene, ECSEngine::EntityID entity,
 }
 
 // build entities from a map file
-void LoadMap(Engine& engine, Scene& scene, const std::string& resourcePath,
+void LoadMap(EngineView& engine, Scene& scene, const std::string& resourcePath,
              const std::string& mapFile, int layer) {
     ECSEngine::SpriteManager& spriteManager = engine.GetSpriteManager();
     ECSEngine::EntityManager<COMPONENTS>& entities = scene.GetEntityManager();
@@ -201,7 +201,7 @@ void LoadMap(Engine& engine, Scene& scene, const std::string& resourcePath,
 }
 
 // player with all its components
-ECSEngine::EntityID SetupPlayer(Engine& engine, Scene& scene) {
+ECSEngine::EntityID SetupPlayer(EngineView& engine, Scene& scene) {
     ECSEngine::EntityManager<COMPONENTS>& entities = scene.GetEntityManager();
     ECSEngine::EntityID player = entities.CreateEntity("player");
 
@@ -234,7 +234,7 @@ ECSEngine::EntityID SetupPlayer(Engine& engine, Scene& scene) {
 }
 
 // place a star that stays still
-void AddCollectableStar(Engine& engine, Scene& scene, float x, float y,
+void AddCollectableStar(EngineView& engine, Scene& scene, float x, float y,
                         const std::string& resourcePath) {
     ECSEngine::EntityManager<COMPONENTS>& entities = scene.GetEntityManager();
     ECSEngine::EntityID star = entities.CreateEntity("star");
@@ -257,7 +257,7 @@ void AddCollectableStar(Engine& engine, Scene& scene, float x, float y,
 }
 
 // load the 0 to 9 sprites
-void RegisterDigitSprites(Engine& engine, ECSEngine::ScoreComponent& score) {
+void RegisterDigitSprites(EngineView& engine, ECSEngine::ScoreComponent& score) {
     for (int digit = 0; digit < 10; digit++) {
         // digits 0 to 4 on one row
         int digitX = 845 + digit * 65;
@@ -299,7 +299,7 @@ ECSEngine::EntityID CreateDigitDisplay(Scene& scene, float x, float y,
 }
 
 // score entity and its digits
-void CreateScoreDisplay(Engine& engine, Scene& scene) {
+void CreateScoreDisplay(EngineView& engine, Scene& scene) {
     ECSEngine::EntityManager<COMPONENTS>& entities = scene.GetEntityManager();
     ECSEngine::ScoreComponent score;
     RegisterDigitSprites(engine, score);
@@ -332,22 +332,7 @@ void HandleCamera(Scene& scene, ECSEngine::EntityID player) {
     entities.AddComponent(camera, follower);
 }
 
-int main(int argc, char* argv[]) {
-    if (argc >= 3 && argv[1] == std::string("-path")) {
-        gResourcePath = argv[2];
-    }
-    std::cout << "Usage: " << argv[0] << " [-path resource_path]\n";
-    std::cout << "Using resource path: " << gResourcePath << "\n";
-
-    // Engine test code
-    Engine engine(1024, 768, "Test Engine");
-
-    // Load sounds
-    LoadSounds(engine);
-
-    // font for all game text
-    engine.GetFontManager().RegisterFont(gResourcePath + "fonts/kenney-future.ttf", "future");
-
+std::shared_ptr<Scene> MakeLevelScene(EngineView& engine) {
     // gameplay runs in one scene
     std::shared_ptr<Scene> gameplay = engine.MakeScene();
     Scene& scene = *gameplay;
@@ -394,7 +379,27 @@ int main(int argc, char* argv[]) {
     sm.AddSystem(std::make_unique<ECSEngine::SpawnSystem<COMPONENTS>>());
     sm.AddSystem(std::make_unique<ECSEngine::DebugDrawSystem<COMPONENTS>>());
 
-    engine.AddScene(gameplay);
+    return gameplay;
+}
+
+int main(int argc, char* argv[]) {
+    if (argc >= 3 && argv[1] == std::string("-path")) {
+        gResourcePath = argv[2];
+    }
+    std::cout << "Usage: " << argv[0] << " [-path resource_path]\n";
+    std::cout << "Using resource path: " << gResourcePath << "\n";
+
+    // Engine test code
+    Engine engine(1024, 768, "Test Engine");
+
+    // Load sounds
+    LoadSounds(engine);
+
+    // font for all game text
+    engine.GetFontManager().RegisterFont(gResourcePath + "fonts/kenney-future.ttf", "future");
+
+    // the game opens on the menu
+    engine.AddScene(MakeMenuScene(engine));
     engine.Run();
     return 0;
 }
