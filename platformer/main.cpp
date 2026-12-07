@@ -39,6 +39,7 @@
 #include "SpriteSystem.h"
 #include "TextComponent.h"
 #include "TextSystem.h"
+#include "TotalDisplaySystem.h"
 
 std::string gResourcePath = "../assets/";
 
@@ -443,7 +444,7 @@ void HandleCamera(Scene& scene, ECSEngine::EntityID player) {
 }
 
 // total from earlier levels, under score
-void CreateTotalDisplay(Scene& scene, int grandTotal) {
+ECSEngine::EntityID CreateTotalDisplay(Scene& scene, int grandTotal) {
     ECSEngine::EntityManager<COMPONENTS>& entities = scene.GetEntityManager();
 
     // centered under the three digits
@@ -459,6 +460,8 @@ void CreateTotalDisplay(Scene& scene, int grandTotal) {
     text.size = 16;
     text.color = sf::Color::White;
     entities.AddComponent(total, text);
+
+    return total;
 }
 
 // stars that open each level's door
@@ -499,7 +502,7 @@ std::shared_ptr<Scene> MakeLevelScene(EngineView& engine, int levelNumber, int g
 
     // Setup score component
     CreateScoreDisplay(engine, scene);
-    CreateTotalDisplay(scene, grandTotal);
+    ECSEngine::EntityID totalText = CreateTotalDisplay(scene, grandTotal);
 
     // Setup Camera
     HandleCamera(scene, player);
@@ -515,6 +518,7 @@ std::shared_ptr<Scene> MakeLevelScene(EngineView& engine, int levelNumber, int g
     sm.AddSystem(std::make_unique<ECSEngine::CollisionSystem<COMPONENTS>>(MakeDustSprite(engine)));
     sm.AddSystem(std::make_unique<ECSEngine::ParticleSystem<COMPONENTS>>());
     sm.AddSystem(std::make_unique<ECSEngine::ScoreSystem<COMPONENTS>>());
+    sm.AddSystem(std::make_unique<TotalDisplaySystem>(grandTotal, totalText));
     sm.AddSystem(std::make_unique<ECSEngine::CameraSystem<COMPONENTS>>());
     sm.AddSystem(MakePlayerAnimationSystem(engine));
     sm.AddSystem(std::make_unique<ECSEngine::SpriteSystem<COMPONENTS>>(
