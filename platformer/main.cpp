@@ -18,6 +18,8 @@
 #include "DoorComponent.h"
 #include "DoorSystem.h"
 #include "ECSEngine.h"
+#include "EnemyCollisionSystem.h"
+#include "EnemySystem.h"
 #include "EventSystem.h"
 #include "GravityComponent.h"
 #include "GravitySystem.h"
@@ -51,6 +53,7 @@ void LoadSounds(Engine& engine) {
     engine.GetSoundManager().RegisterSound(gResourcePath + "sfx_jump.ogg", "jump");
     engine.GetSoundManager().RegisterSound(gResourcePath + "footstep_snow_001.ogg", "wallSlide");
     engine.GetSoundManager().RegisterSound(gResourcePath + "error_008.ogg", "spike");
+    engine.GetSoundManager().RegisterSound(gResourcePath + "sfx_jump-high.ogg", "stomp");
 }
 
 // place an entity with a sprite
@@ -113,6 +116,18 @@ ECSEngine::ParticleSprites MakeParticleSprites(EngineView& engine) {
     return sprites;
 }
 
+ECSEngine::EnemySpriteSet RegisterEnemySprites(EngineView& engine) {
+    const std::string sheet = gResourcePath + "spritesheet-enemies-default.png";
+    ECSEngine::SpriteManager& sprites = engine.GetSpriteManager();
+    ECSEngine::EnemySpriteSet enemySprites;
+    enemySprites.walkFrames = {
+        sprites.RegisterTexture(sheet, ECSEngine::Rect{ECSEngine::Point2D(192, 320), 64, 64}),
+        sprites.RegisterTexture(sheet, ECSEngine::Rect{ECSEngine::Point2D(256, 320), 64, 64})};
+    enemySprites.squashedFrame =
+        sprites.RegisterTexture(sheet, ECSEngine::Rect{ECSEngine::Point2D(128, 320), 64, 64});
+    return enemySprites;
+}
+
 // make an entity spawn stars
 void AddStarSpawn(EngineView& engine, Scene& scene, ECSEngine::EntityID entity,
                   const std::string& resourcePath) {
@@ -139,9 +154,34 @@ void AddCollectableStar(EngineView& engine, Scene& scene, float x, float y,
 void AddDoor(EngineView& engine, Scene& scene, float x, float y,
              const std::string& resourcePath);
 
+void AddEnemy(Scene& scene, float x, float y, float width, float height,
+              ECSEngine::Rect collisionBox, const ECSEngine::EnemySpriteSet& enemySprites) {
+    ECSEngine::EntityManager<COMPONENTS>& entities = scene.GetEntityManager();
+    const ECSEngine::EntityID enemy = entities.CreateEntity("enemy");
+    AddWorldLocationAndSprite(scene, enemy, x, y, enemySprites.walkFrames.front(),
+                              width, height, 2);
+
+    ECSEngine::SpriteComponent& sprite =
+        entities.GetComponent<ECSEngine::SpriteComponent>(enemy);
+    sprite.animationFrames = enemySprites.walkFrames;
+    sprite.ticksPerFrame = 10;
+
+    ECSEngine::CollisionComponent collision;
+    collision.collisionBox = collisionBox;
+    collision.previousCollisionBox = collisionBox;
+    collision.previousCollisionBox.topLeft.x += x;
+    collision.previousCollisionBox.topLeft.y += y;
+    entities.AddComponent(enemy, collision);
+
+    entities.AddComponent(enemy, ECSEngine::MovementComponent{});
+    entities.AddComponent(enemy, ECSEngine::GravityComponent(ECSEngine::Point2D(0.0f, 0.7f)));
+    entities.AddComponent(enemy, ECSEngine::EnemyComponent{});
+}
+
 // build entities from a map file
 float LoadMap(EngineView& engine, Scene& scene, const std::string& resourcePath,
-              const std::string& mapFile, int layer) {
+              const std::string& mapFile, int layer,
+              const ECSEngine::EnemySpriteSet* enemySprites) {
     ECSEngine::SpriteManager& spriteManager = engine.GetSpriteManager();
     ECSEngine::EntityManager<COMPONENTS>& entities = scene.GetEntityManager();
 
@@ -225,6 +265,20 @@ float LoadMap(EngineView& engine, Scene& scene, const std::string& resourcePath,
             }
             if (symbol == 'D') {
                 AddDoor(engine, scene, x, y, resourcePath);
+                continue;
+            }
+            if (symbol == 'E') {
+                if (enemySprites == nullptr || enemySprites->walkFrames.empty()) {
+                    std::cerr << "Cannot place enemy from map without enemy sprites: "
+                              << resourcePath + mapFile << "\n";
+                    continue;
+                }
+                ECSEngine::Rect collisionBox{ECSEngine::Point2D(8.0f, 16.0f),
+                                             tileWidth - 16.0f, tileHeight - 16.0f};
+                if (boundingBoxes.count(symbol) != 0) {
+                    collisionBox = boundingBoxes[symbol];
+                }
+                AddEnemy(scene, x, y, tileWidth, tileHeight, collisionBox, *enemySprites);
                 continue;
             }
 
@@ -507,15 +561,22 @@ std::shared_ptr<Scene> MakeLevelScene(EngineView& engine, int levelNumber, int g
     }
 
     const ECSEngine::ParticleSprites particleSprites = MakeParticleSprites(engine);
+    const ECSEngine::EnemySpriteSet enemySprites = RegisterEnemySprites(engine);
     LoadMap(engine, scene, gResourcePath, "sky-far.map", -2);
     LoadMap(engine, scene, gResourcePath, "sky-mid.map", -1);
     LoadMap(engine, scene, gResourcePath, "sky-near.map", 0);
     const std::string levelMap = "level" + std::to_string(levelNumber) + ".map";
+<<<<<<< HEAD
     const float levelWidth = LoadMap(engine, scene, gResourcePath, levelMap, 1);
 
     // stop climbing over the walls
     // player cannot go above row 3
     AddCeiling(scene, 3, levelWidth);
+=======
+    const float levelWidth =
+        LoadMap(engine, scene, gResourcePath, levelMap, 1, &enemySprites);
+    AddCeiling(scene, levelWidth);
+>>>>>>> 011cb5f (feat: implement 15 16 18)
 
     const ECSEngine::EntityID player = SetupPlayer(engine, scene);
     CreateScoreDisplay(engine, scene);
@@ -528,8 +589,15 @@ std::shared_ptr<Scene> MakeLevelScene(EngineView& engine, int levelNumber, int g
     systems.AddSystem(std::make_unique<ECSEngine::CollisionLateSystem<COMPONENTS>>());
     systems.AddSystem(std::make_unique<ECSEngine::InputSystem<COMPONENTS>>(particleSprites));
     systems.AddSystem(std::make_unique<ECSEngine::GravitySystem<COMPONENTS>>());
+    systems.AddSystem(std::make_unique<ECSEngine::EnemySystem<COMPONENTS>>());
     systems.AddSystem(std::make_unique<ECSEngine::MovementSystem<COMPONENTS>>());
     systems.AddSystem(std::make_unique<ECSEngine::CollisionSystem<COMPONENTS>>(particleSprites));
+    const ECSEngine::SpriteID starDropTexture = engine.GetSpriteManager().RegisterTexture(
+        gResourcePath + "spritesheet-tiles-default.png",
+        ECSEngine::Rect{ECSEngine::Point2D(195, 455), 64, 64});
+    systems.AddSystem(std::make_unique<ECSEngine::EnemyCollisionSystem<COMPONENTS>>(
+        particleSprites, starDropTexture, scene.GetShaderManager().GetShader("pulsingStars"),
+        enemySprites));
     systems.AddSystem(std::make_unique<ECSEngine::ParticleSystem<COMPONENTS>>());
     systems.AddSystem(std::make_unique<ECSEngine::ScoreSystem<COMPONENTS>>());
     systems.AddSystem(std::make_unique<TotalDisplaySystem>(grandTotal, totalText));
