@@ -11,6 +11,8 @@
 #include "CollectibleComponent.h"
 #include "DoorComponent.h"
 #include "ECSEngine.h"
+#include "EnemyComponent.h"
+#include "EnemySystem.h"
 #include "GravityComponent.h"
 #include "InputComponent.h"
 #include "LocationComponent.h"
@@ -31,7 +33,7 @@
         ECSEngine::GravityComponent, ECSEngine::CameraShakeComponent, ECSEngine::ScoreComponent, \
         ECSEngine::RespawnComponent, ECSEngine::TextComponent, ECSEngine::CollectibleComponent, \
         ECSEngine::ParticleComponent, ECSEngine::DoorComponent,                                 \
-        ECSEngine::PlayerAnimationComponent
+        ECSEngine::PlayerAnimationComponent, ECSEngine::EnemyComponent
 using Engine = ECSEngine::ECSEngine<COMPONENTS>;
 using Scene = ECSEngine::SceneView<COMPONENTS>;
 using EngineView = ECSEngine::EngineView<COMPONENTS>;
@@ -45,6 +47,7 @@ std::shared_ptr<Scene> MakePauseScene(ECSEngine::EngineView<COMPONENTS>& engine)
 std::shared_ptr<Scene> MakeMenuScene(EngineView& engine);
 std::shared_ptr<Scene> MakeLevelScene(EngineView& engine, int levelNumber, int grandTotal);
 float LoadMap(EngineView& engine, Scene& scene, const std::string& resourcePath,
-              const std::string& mapFile, int layer);
+              const std::string& mapFile, int layer,
+              const ECSEngine::EnemySpriteSet* enemySprites = nullptr);
 
 #endif  // SCENES_H

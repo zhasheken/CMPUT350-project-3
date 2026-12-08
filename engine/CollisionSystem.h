@@ -156,6 +156,10 @@ inline float BounceVelocity(float velocity) {
     return std::abs(reflectedVelocity) < kStarRestThreshold ? 0.0f : reflectedVelocity;
 }
 
+inline float DynamicCollisionVelocity(float velocity, bool hasCollectible) {
+    return hasCollectible ? BounceVelocity(velocity) : 0.0f;
+}
+
 }  // namespace CollisionSystemDetail
 
 template <typename... Components>
@@ -301,6 +305,8 @@ public:
             const bool wasOnLeftWall = collision.onLeftWall;
             const bool wasOnRightWall = collision.onRightWall;
             const bool isPlayer = entities.template HasComponent<InputComponent>(id);
+            const bool hasCollectible =
+                entities.template HasComponent<CollectibleComponent>(id);
             const Point2D impactVelocity = movement.velocity;
 
             collision.onGround = 0;
@@ -353,22 +359,30 @@ public:
                 switch (resolution.side) {
                     case Side::top:
                         movement.velocity.y =
-                            isPlayer ? 0.0f : BounceVelocity(movement.velocity.y);
+                            isPlayer ? 0.0f
+                                     : DynamicCollisionVelocity(movement.velocity.y,
+                                                                hasCollectible);
                         collision.onGround = 1;
                         break;
                     case Side::bottom:
                         movement.velocity.y =
-                            isPlayer ? 0.0f : BounceVelocity(movement.velocity.y);
+                            isPlayer ? 0.0f
+                                     : DynamicCollisionVelocity(movement.velocity.y,
+                                                                hasCollectible);
                         collision.onCeiling = 1;
                         break;
                     case Side::left:
                         movement.velocity.x =
-                            isPlayer ? 0.0f : BounceVelocity(movement.velocity.x);
+                            isPlayer ? 0.0f
+                                     : DynamicCollisionVelocity(movement.velocity.x,
+                                                                hasCollectible);
                         collision.onRightWall = 1;
                         break;
                     case Side::right:
                         movement.velocity.x =
-                            isPlayer ? 0.0f : BounceVelocity(movement.velocity.x);
+                            isPlayer ? 0.0f
+                                     : DynamicCollisionVelocity(movement.velocity.x,
+                                                                hasCollectible);
                         collision.onLeftWall = 1;
                         break;
                 }

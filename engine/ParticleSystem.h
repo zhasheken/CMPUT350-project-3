@@ -60,6 +60,48 @@ inline Point2D FeetPosition(const LocationComponent& location,
                        collision.collisionBox.height);
 }
 
+inline void QueueStompParticles(std::vector<ParticleRequest>& requests, Point2D position,
+                               const ParticleSprites& sprites) {
+    if (!sprites.configured) {
+        return;
+    }
+    requests.push_back(MakeRequest(position, 16, sprites.spark,
+                                   -kPi / 2.0f, kPi, 3.0f, 20));
+}
+
+template <typename... Components>
+void UpdateParticles(EntityManager<Components...>& entities) {
+    ComponentStorage<ParticleComponent>& particles =
+        entities.template GetComponentStorage<ParticleComponent>();
+    std::vector<EntityID> finishedParticles;
+
+    for (size_t i = 0; i < particles.Size(); ++i) {
+        if (!particles.IsValid(i)) {
+            continue;
+        }
+
+        const EntityID particle = particles.GetOwner(i);
+        ParticleComponent& timer = particles.Get(i);
+        --timer.framesLeft;
+        if (timer.framesLeft <= 0) {
+            finishedParticles.push_back(particle);
+            continue;
+        }
+
+        if (entities.template HasComponent<SpriteComponent>(particle)) {
+            SpriteComponent& sprite =
+                entities.template GetComponent<SpriteComponent>(particle);
+            sprite.tint.a = FadeAlpha(timer.framesLeft, timer.totalFrames);
+        }
+    }
+
+    for (const EntityID particle : finishedParticles) {
+        if (entities.IsEntityIDValid(particle)) {
+            entities.RemoveEntity(particle);
+        }
+    }
+}
+
 }  // namespace ParticleSystemDetail
 
 template <typename... Components>
@@ -97,18 +139,6 @@ void EmitParticleRequests(EntityManager<Components...>& entities,
 }
 
 template <typename... Components>
-void EmitStompParticles(EntityManager<Components...>& entities, Point2D position,
-                        const ParticleSprites& sprites) {
-    if (!sprites.configured) {
-        return;
-    }
-    const ParticleRequest request = ParticleSystemDetail::MakeRequest(
-        position, 16, sprites.spark, -ParticleSystemDetail::kPi / 2.0f,
-        ParticleSystemDetail::kPi, 3.0f, 20);
-    EmitParticles(entities, request);
-}
-
-template <typename... Components>
 class ParticleSystem : public System<Components...> {
 public:
     const std::string& GetName() const override {
@@ -118,36 +148,7 @@ public:
 
     tSystemReturn Run(EngineView<Components...>*, SceneView<Components...>* scene) override {
         EntityManager<Components...>& entities = scene->GetEntityManager();
-        ComponentStorage<ParticleComponent>& particles =
-            entities.template GetComponentStorage<ParticleComponent>();
-        std::vector<EntityID> finishedParticles;
-
-        for (size_t i = 0; i < particles.Size(); ++i) {
-            if (!particles.IsValid(i)) {
-                continue;
-            }
-
-            const EntityID particle = particles.GetOwner(i);
-            ParticleComponent& timer = particles.Get(i);
-            --timer.framesLeft;
-            if (timer.framesLeft <= 0) {
-                finishedParticles.push_back(particle);
-                continue;
-            }
-
-            if (entities.template HasComponent<SpriteComponent>(particle)) {
-                SpriteComponent& sprite =
-                    entities.template GetComponent<SpriteComponent>(particle);
-                sprite.tint.a = ParticleSystemDetail::FadeAlpha(timer.framesLeft,
-                                                                timer.totalFrames);
-            }
-        }
-
-        for (const EntityID particle : finishedParticles) {
-            if (entities.IsEntityIDValid(particle)) {
-                entities.RemoveEntity(particle);
-            }
-        }
+        ParticleSystemDetail::UpdateParticles(entities);
         return kContinue;
     }
 };
