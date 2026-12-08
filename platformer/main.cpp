@@ -90,17 +90,17 @@ ECSEngine::ParticleSprites MakeParticleSprites(EngineView& engine) {
     ECSEngine::SpriteManager& spriteManager = engine.GetSpriteManager();
     const std::string sheet = gResourcePath + "spritesheet-tiles-default.png";
 
+    // white snow pile in the sheet
     const ECSEngine::SpriteID dustID = spriteManager.RegisterTexture(
-        sheet, ECSEngine::Rect{ECSEngine::Point2D(1105, 0), 64, 64});
+        sheet, ECSEngine::Rect{ECSEngine::Point2D(1105, 434), 64, 20});
     sprites.dust.textureID = dustID;
     sprites.dust.bounds = ECSEngine::Rect{ECSEngine::Point2D(-12.0f, -8.0f), 24.0f, 8.0f};
     sprites.dust.worldSpace = true;
     sprites.dust.layer = 2;
 
-    const ECSEngine::SpriteID sparkID = spriteManager.RegisterTexture(
-        sheet, ECSEngine::Rect{ECSEngine::Point2D(390, 0), 64, 64});
-    sprites.spark.textureID = sparkID;
-    sprites.spark.bounds = ECSEngine::Rect{ECSEngine::Point2D(-6.0f, -6.0f), 12.0f, 12.0f};
+    // smaller snow puffs for dash and stomp
+    sprites.spark.textureID = dustID;
+    sprites.spark.bounds = ECSEngine::Rect{ECSEngine::Point2D(-9.0f, -3.0f), 18.0f, 6.0f};
     sprites.spark.worldSpace = true;
     sprites.spark.layer = 2;
 
@@ -359,6 +359,7 @@ void AddDoor(EngineView& engine, Scene& scene, float x, float y,
                               doorComponent.digitSprites[0], 48, 48, 2);
 
     doorComponent.isOpen = false;
+    doorComponent.topEntity = doorTop;
     doorComponent.lockEntity = lock;
     doorComponent.tensEntity = tens;
     doorComponent.onesEntity = ones;
@@ -423,14 +424,21 @@ void HandleCamera(Scene& scene, ECSEngine::EntityID player) {
     entities.AddComponent(camera, follower);
 }
 
-void AddCeiling(Scene& scene, float levelWidth) {
-    const ECSEngine::EntityID ceiling = scene.GetEntityManager().CreateEntity("ceiling");
+// invisible wall above the map
+void AddCeiling(Scene& scene, int topRow, float levelWidth) {
+    ECSEngine::EntityManager<COMPONENTS>& entities = scene.GetEntityManager();
+    ECSEngine::EntityID ceiling = entities.CreateEntity("ceiling");
+
+    // sits just above the top row
+    float topRowY = static_cast<float>(topRow) * 64.0f;
     ECSEngine::LocationComponent location;
-    location.loc = ECSEngine::Point2D(0.0f, 3.0f * 64.0f);
-    scene.GetEntityManager().AddComponent(ceiling, location);
-    AddSolidObstacleCollision(
-        scene, ceiling,
-        ECSEngine::Rect{ECSEngine::Point2D(0.0f, 0.0f), levelWidth, 64.0f});
+    location.loc.x = 0.0f;
+    location.loc.y = topRowY - 64.0f;
+    entities.AddComponent(ceiling, location);
+
+    // solid but has no sprite
+    ECSEngine::Rect ceilingBox{ECSEngine::Point2D(0, 0), levelWidth, 64};
+    AddSolidObstacleCollision(scene, ceiling, ceilingBox);
 }
 
 ECSEngine::SpriteID RegisterCharacterFrame(EngineView& engine, float x, float y) {
@@ -442,17 +450,16 @@ ECSEngine::SpriteID RegisterCharacterFrame(EngineView& engine, float x, float y)
 std::unique_ptr<PlayerAnimationSystem> MakePlayerAnimationSystem(
     EngineView& engine, sf::Shader* dashCooldownShader) {
     std::vector<ECSEngine::SpriteID> idleFrames{
-        RegisterCharacterFrame(engine, 129.0f, 645.0f)};
+        RegisterCharacterFrame(engine, 774.0f, 645.0f)};
     std::vector<ECSEngine::SpriteID> walkFrames{
-        RegisterCharacterFrame(engine, 387.0f, 645.0f),
-        RegisterCharacterFrame(engine, 516.0f, 645.0f)};
+        RegisterCharacterFrame(engine, 129.0f, 774.0f),
+        RegisterCharacterFrame(engine, 258.0f, 774.0f)};
     std::vector<ECSEngine::SpriteID> jumpFrames{
         RegisterCharacterFrame(engine, 0.0f, 774.0f)};
     std::vector<ECSEngine::SpriteID> fallFrames = jumpFrames;
     std::vector<ECSEngine::SpriteID> dashFrames{
-        RegisterCharacterFrame(engine, 258.0f, 645.0f)};
-    std::vector<ECSEngine::SpriteID> wallSlideFrames{
-        RegisterCharacterFrame(engine, 516.0f, 645.0f)};
+        RegisterCharacterFrame(engine, 258.0f, 774.0f)};
+    std::vector<ECSEngine::SpriteID> wallSlideFrames = jumpFrames;
 
     return std::make_unique<PlayerAnimationSystem>(
         idleFrames, walkFrames, jumpFrames, fallFrames, dashFrames, wallSlideFrames,
@@ -475,7 +482,15 @@ ECSEngine::EntityID CreateTotalDisplay(Scene& scene, int grandTotal) {
     return total;
 }
 
-int StarsNeeded(int levelNumber) { return levelNumber == 1 ? 4 : 0; }
+// stars that open each level's door
+int StarsNeeded(int levelNumber) {
+    if (levelNumber == 1) {
+        return 6;
+    }
+
+    // blank levels have no stars yet
+    return 0;
+}
 
 std::shared_ptr<Scene> MakeLevelScene(EngineView& engine, int levelNumber, int grandTotal) {
     std::shared_ptr<Scene> gameplay = engine.MakeScene();
@@ -497,7 +512,10 @@ std::shared_ptr<Scene> MakeLevelScene(EngineView& engine, int levelNumber, int g
     LoadMap(engine, scene, gResourcePath, "sky-near.map", 0);
     const std::string levelMap = "level" + std::to_string(levelNumber) + ".map";
     const float levelWidth = LoadMap(engine, scene, gResourcePath, levelMap, 1);
-    AddCeiling(scene, levelWidth);
+
+    // stop climbing over the walls
+    // player cannot go above row 3
+    AddCeiling(scene, 3, levelWidth);
 
     const ECSEngine::EntityID player = SetupPlayer(engine, scene);
     CreateScoreDisplay(engine, scene);

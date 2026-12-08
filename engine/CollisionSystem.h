@@ -333,7 +333,10 @@ public:
                     shakeY += kSpikeShake;
                     shouldShake = true;
 
-                    location.loc = entities.template GetComponent<RespawnComponent>(id).loc;
+                    RespawnComponent& respawn =
+                        entities.template GetComponent<RespawnComponent>(id);
+                    location.loc = respawn.loc;
+                    respawn.justRespawned = true;
                     movement.velocity = Point2D{};
                     collision.onGround = 0;
                     collision.onCeiling = 0;

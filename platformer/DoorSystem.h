@@ -174,6 +174,12 @@ public:
                 UnlockDoor(entities, doorComponent);
                 entities.GetComponent<ECSEngine::SpriteComponent>(door).shader =
                     mDoorGlowShader;
+
+                // top half glows too
+                if (entities.HasComponent<ECSEngine::SpriteComponent>(doorComponent.topEntity)) {
+                    entities.GetComponent<ECSEngine::SpriteComponent>(doorComponent.topEntity)
+                        .shader = mDoorGlowShader;
+                }
                 if (mParticleSprites.configured) {
                     ECSEngine::Rect doorArea =
                         entities.GetComponent<ECSEngine::SpriteComponent>(door).bounds;
