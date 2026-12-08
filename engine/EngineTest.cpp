@@ -8,6 +8,8 @@
 #include "CameraSystem.h"
 #include "CollisionComponent.h"
 #include "CollisionSystem.h"
+#include "CollectibleComponent.h"
+#include "DoorComponent.h"
 #include "Entity.h"
 #include "EntityManager.h"
 #include "GravityComponent.h"
@@ -15,6 +17,9 @@
 #include "InputSystem.h"
 #include "LocationComponent.h"
 #include "MovementComponent.h"
+#include "ParticleComponent.h"
+#include "ParticleSystem.h"
+#include "PlayerAnimationComponent.h"
 #include "RespawnComponent.h"
 #include "ScoreComponent.h"
 #include "SpawnComponent.h"
@@ -30,7 +35,9 @@ using namespace ECSEngine;
 using TestManager =
     EntityManager<LocationComponent, MovementComponent, CollisionComponent, SpriteComponent,
                   SpawnComponent, CameraComponent, CameraFollowerComponent, InputComponent,
-                  GravityComponent, CameraShakeComponent, ScoreComponent, RespawnComponent>;
+                  GravityComponent, CameraShakeComponent, ScoreComponent, RespawnComponent,
+                  CollectibleComponent, ParticleComponent, DoorComponent,
+                  PlayerAnimationComponent>;
 
 int gFailures = 0;
 
@@ -134,6 +141,10 @@ void TestEveryComponentType() {
     manager.AddComponent(entity, CameraShakeComponent{});
     manager.AddComponent(entity, ScoreComponent{});
     manager.AddComponent(entity, RespawnComponent{});
+    manager.AddComponent(entity, CollectibleComponent{});
+    manager.AddComponent(entity, ParticleComponent{});
+    manager.AddComponent(entity, DoorComponent{});
+    manager.AddComponent(entity, PlayerAnimationComponent{});
     Check(manager.HasComponent<InputComponent>(entity), "input added");
     Check(manager.HasComponent<GravityComponent>(entity), "gravity added");
 
@@ -214,6 +225,102 @@ void TestCollisionGeometry() {
           "star bounce reflects and reduces speed");
     Check(CollisionSystemDetail::BounceVelocity(1.0f) == 0.0f,
           "small star bounce velocity settles to zero");
+}
+
+// AI-assisted regression coverage for issues #10, #14, and #18; see ABOUT.TXT.
+void TestCollectibleEligibility() {
+    TestManager entities;
+    const EntityID enemy = entities.CreateEntity("enemy");
+    entities.AddComponent(enemy, LocationComponent{});
+    entities.AddComponent(enemy, CollisionComponent{});
+    entities.AddComponent(enemy, MovementComponent{});
+
+    Check(!CollisionSystemDetail::CanBeCollected(
+              entities.HasComponent<CollectibleComponent>(enemy),
+              entities.HasComponent<CollisionComponent>(enemy),
+              entities.HasComponent<LocationComponent>(enemy)),
+          "dynamic entities without a collectible component cannot be collected");
+    Check(CollisionSystemDetail::CanBeCollected(true, true, true),
+          "collectibles with collision and location components can be collected");
+    Check(!CollisionSystemDetail::CanBeCollected(true, false, true),
+          "collectibles without collision cannot be collected");
+}
+
+void TestPlayerAnimationStates() {
+    MovementComponent movement{};
+    CollisionComponent collision{};
+    InputComponent input(0);
+
+    movement.velocity.x = kMaxRunVelocity + 1.0f;
+    movement.velocity.y = 1.0f;
+    input.wallSliding = true;
+    Check(PlayerAnimationSystemDetail::ChooseState(movement, collision, input) ==
+              PlayerAnimationState::dash,
+          "dash animation takes priority while dash speed is active");
+
+    movement.velocity.x = 0.0f;
+    Check(PlayerAnimationSystemDetail::ChooseState(movement, collision, input) ==
+              PlayerAnimationState::wallSlide,
+          "wall slide takes priority over falling");
+
+    input.wallSliding = false;
+    movement.velocity.y = -1.0f;
+    Check(PlayerAnimationSystemDetail::ChooseState(movement, collision, input) ==
+              PlayerAnimationState::jump,
+          "upward airborne motion selects jump");
+
+    movement.velocity.y = 1.0f;
+    Check(PlayerAnimationSystemDetail::ChooseState(movement, collision, input) ==
+              PlayerAnimationState::fall,
+          "downward airborne motion selects fall");
+
+    collision.onGround = 1;
+    movement.velocity.x = 1.0f;
+    Check(PlayerAnimationSystemDetail::ChooseState(movement, collision, input) ==
+              PlayerAnimationState::walk,
+          "grounded horizontal movement selects walk");
+
+    movement.velocity.x = PlayerAnimationSystemDetail::kWalkSpeedThreshold;
+    Check(PlayerAnimationSystemDetail::ChooseState(movement, collision, input) ==
+              PlayerAnimationState::idle,
+          "grounded movement below the walk threshold selects idle");
+}
+
+void TestParticleFade() {
+    Check(ParticleSystemDetail::FadeAlpha(10, 10) == 255,
+          "new particles start fully opaque");
+    Check(ParticleSystemDetail::FadeAlpha(5, 10) == 127,
+          "particle alpha fades proportionally over its lifetime");
+    Check(ParticleSystemDetail::FadeAlpha(20, 10) == 255,
+          "particle alpha clamps to full opacity at the start");
+    Check(ParticleSystemDetail::FadeAlpha(0, 10) == 0 &&
+              ParticleSystemDetail::FadeAlpha(5, 0) == 0,
+          "expired or invalid particle lifetimes are transparent");
+}
+
+void TestDeferredParticleRequests() {
+    TestManager entities;
+    const EntityID actor = entities.CreateEntity("actor");
+    entities.AddComponent(actor, LocationComponent{Point2D(4.0f, 6.0f)});
+
+    SpriteComponent sprite;
+    sprite.textureID = 17;
+    sprite.bounds = Rect{Point2D(-2.0f, -2.0f), 4.0f, 4.0f};
+    sprite.worldSpace = true;
+    sprite.layer = 2;
+    std::vector<ParticleRequest> requests;
+    for (const Entity& entity : entities) {
+        if (entity.IsValid()) {
+            requests.push_back(ParticleSystemDetail::MakeRequest(
+                Point2D(4.0f, 6.0f), 2, sprite, 0.0f, 0.5f, 1.0f, 5));
+        }
+    }
+
+    EmitParticleRequests(entities, requests);
+    Check(CountValidEntities(entities) == 3,
+          "queued particle requests emit entities after iteration finishes");
+    Check(entities.GetComponentStorage<ParticleComponent>().Size() == 2,
+          "deferred emission creates each requested particle");
 }
 
 // AI-assisted regression coverage for input issue #22; see ABOUT.TXT.
@@ -297,7 +404,7 @@ void TestSpawnStar() {
     entities.AddComponent(spawnerID, spawnerCollision);
 
     std::mt19937 randomGenerator(42);
-    const SpawnSystemDetail::SpawnRequest request{spawnerID, 17, &starShader, 1};
+    const SpawnSystemDetail::SpawnRequest request{spawnerID, 17, &starShader, 2};
     Check(SpawnSystemDetail::SpawnStar(entities, request, randomGenerator, 64.0f, 64.0f),
           "star is created for a valid spawner");
 
@@ -316,10 +423,12 @@ void TestSpawnStar() {
           "spawned star starts with a world-space previous collision box");
     Check(entities.GetComponent<SpriteComponent>(starID).textureID == 17 &&
               entities.GetComponent<SpriteComponent>(starID).worldSpace &&
-              entities.GetComponent<SpriteComponent>(starID).shader == &starShader,
-          "spawned star uses its configured world space sprite");
-    Check(entities.GetComponent<SpriteComponent>(starID).layer == 1,
-          "spawned star uses its spawner's layer");
+              entities.GetComponent<SpriteComponent>(starID).shader == &starShader &&
+              entities.GetComponent<SpriteComponent>(starID).layer == 2,
+          "spawned star uses its configured layer and world space sprite");
+    Check(entities.HasComponent<CollectibleComponent>(starID) &&
+              entities.GetComponent<CollectibleComponent>(starID).points == 1,
+          "spawned stars are collectibles worth one point");
     const Point2D velocity = entities.GetComponent<MovementComponent>(starID).velocity;
     Check(std::abs(std::sqrt(velocity.x * velocity.x + velocity.y * velocity.y) -
                    SpawnSystemDetail::kStarSpeed) < 0.001f,
@@ -374,7 +483,7 @@ void TestParallaxOffset() {
     const Point2D fixedOffset =
         SpriteSystemDetail::ParallaxOffset(cameraCenter, cameraStart, 0.0f);
     Check(fixedOffset.x == 60.0f && fixedOffset.y == 0.0f,
-          "zero parallax factor keeps a world sprite fixed on screen");
+          "zero parallax factor cancels horizontal camera movement");
 
     const Point2D worldOffset =
         SpriteSystemDetail::ParallaxOffset(cameraCenter, cameraStart, 1.0f);
@@ -384,7 +493,15 @@ void TestParallaxOffset() {
     const Point2D midOffset =
         SpriteSystemDetail::ParallaxOffset(cameraCenter, cameraStart, 0.5f);
     Check(midOffset.x == 30.0f && midOffset.y == 0.0f,
-          "intermediate parallax factors scale camera movement");
+          "intermediate parallax factors scale horizontal camera movement");
+}
+
+void TestShaderFallback() {
+    sf::Shader shader;
+    Check(SpriteSystemDetail::ShaderForBatch(&shader, true) == &shader,
+          "available shaders are used for their sprite batch");
+    Check(SpriteSystemDetail::ShaderForBatch(&shader, false) == nullptr,
+          "unavailable shaders fall back to a plain sprite batch");
 }
 
 int main() {
@@ -393,12 +510,17 @@ int main() {
     TestComponents();
     TestEveryComponentType();
     TestCollisionGeometry();
+    TestCollectibleEligibility();
+    TestPlayerAnimationStates();
+    TestParticleFade();
+    TestDeferredParticleRequests();
     TestInputHelpers();
     TestCameraHelpers();
     TestSpawnStar();
     TestSpriteSheet();
     TestSpriteQuad();
     TestParallaxOffset();
+    TestShaderFallback();
 
     if (gFailures > 0) {
         std::cout << gFailures << " EntityManager test(s) failed\n";

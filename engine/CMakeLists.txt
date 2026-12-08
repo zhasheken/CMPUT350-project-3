@@ -35,12 +35,14 @@ set(ECS_COMPONENT_FILES
     CameraFollowerComponent.h
     CameraShakeComponent.h
     CollisionComponent.h
+    CollectibleComponent.h
     DoorComponent.h
     GravityComponent.h
     InputComponent.h
     LocationComponent.h
     MovementComponent.h
     ParticleComponent.h
+    PlayerAnimationComponent.h
     RespawnComponent.h
     ScoreComponent.h
     SpawnComponent.h

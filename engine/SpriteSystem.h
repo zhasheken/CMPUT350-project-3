@@ -25,6 +25,11 @@ namespace ECSEngine {
 
 namespace SpriteSystemDetail {
 
+// AI-assisted fallback for shader-disabled sprite batches.
+inline sf::Shader* ShaderForBatch(sf::Shader* shader, bool shadersAvailable) {
+    return shadersAvailable ? shader : nullptr;
+}
+
 inline Point2D ParallaxOffset(const Point2D& cameraCenter, const Point2D& cameraStart,
                               float factor) {
     const float cameraDeltaX = cameraCenter.x - cameraStart.x;
@@ -164,7 +169,7 @@ public:
             const auto quad = SpriteSystemDetail::BuildQuad(
                 drawRect, source, spriteComponent.flipX, spriteComponent.tint);
             sf::Shader* shader =
-                shadersAvailable ? spriteComponent.shader : nullptr;
+                SpriteSystemDetail::ShaderForBatch(spriteComponent.shader, shadersAvailable);
             sf::VertexArray& batch = mLayerBuffers[spriteComponent.layer][shader];
             // new arrays start as points
             batch.setPrimitiveType(sf::PrimitiveType::Triangles);
