@@ -37,6 +37,7 @@ set(ECS_COMPONENT_FILES
     CollisionComponent.h
     CollectibleComponent.h
     DoorComponent.h
+    EnemyComponent.h
     GravityComponent.h
     InputComponent.h
     LocationComponent.h
@@ -55,7 +56,9 @@ set(ECS_SYSTEM_FILES
     ScoreSystem.h
     SpriteSystem.h
     CollisionSystem.h
+    EnemyCollisionSystem.h
     CollisionLateSystem.h
+    EnemySystem.h
     SpawnSystem.h
     MovementSystem.h
     ParticleSystem.h

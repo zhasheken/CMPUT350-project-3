@@ -10,6 +10,9 @@
 #include "CollisionSystem.h"
 #include "CollectibleComponent.h"
 #include "DoorComponent.h"
+#include "EnemyCollisionSystem.h"
+#include "EnemyComponent.h"
+#include "EnemySystem.h"
 #include "Entity.h"
 #include "EntityManager.h"
 #include "GravityComponent.h"
@@ -37,7 +40,7 @@ using TestManager =
                   SpawnComponent, CameraComponent, CameraFollowerComponent, InputComponent,
                   GravityComponent, CameraShakeComponent, ScoreComponent, RespawnComponent,
                   CollectibleComponent, ParticleComponent, DoorComponent,
-                  PlayerAnimationComponent>;
+                  PlayerAnimationComponent, EnemyComponent>;
 
 int gFailures = 0;
 
@@ -145,8 +148,10 @@ void TestEveryComponentType() {
     manager.AddComponent(entity, ParticleComponent{});
     manager.AddComponent(entity, DoorComponent{});
     manager.AddComponent(entity, PlayerAnimationComponent{});
+    manager.AddComponent(entity, EnemyComponent{});
     Check(manager.HasComponent<InputComponent>(entity), "input added");
     Check(manager.HasComponent<GravityComponent>(entity), "gravity added");
+    Check(manager.HasComponent<EnemyComponent>(entity), "enemy component added");
 
     // check the storage slots were freed
     manager.RemoveEntity(entity);
@@ -225,6 +230,57 @@ void TestCollisionGeometry() {
           "star bounce reflects and reduces speed");
     Check(CollisionSystemDetail::BounceVelocity(1.0f) == 0.0f,
           "small star bounce velocity settles to zero");
+    Check(CollisionSystemDetail::DynamicCollisionVelocity(10.0f, true) == -7.0f &&
+              CollisionSystemDetail::DynamicCollisionVelocity(10.0f, false) == 0.0f,
+          "only collectible dynamics bounce off static obstacles");
+}
+
+void TestEnemyHelpers() {
+    using namespace EnemySystemDetail;
+    Check(ShouldTurnAtWall(1, false, true) &&
+              ShouldTurnAtWall(-1, true, false),
+          "enemies turn when they meet the wall in their direction of travel");
+    Check(!ShouldTurnAtWall(1, true, false) &&
+              !ShouldTurnAtWall(-1, false, true),
+          "enemies do not turn at a wall behind them");
+
+    const Rect enemyBox{{40.0f, 0.0f}, 40.0f, 46.0f};
+    Check(HasGroundAhead(enemyBox, 1, {Rect{{0.0f, 48.0f}, 84.0f, 16.0f}}),
+          "ledge probe finds ground under the leading foot");
+    Check(!HasGroundAhead(enemyBox, 1, {Rect{{0.0f, 48.0f}, 82.0f, 16.0f}}),
+          "ledge probe detects missing ground beyond a platform edge");
+
+    const Rect previousPlayer{{10.0f, 70.0f}, 20.0f, 24.0f};
+    const Rect currentPlayer{{10.0f, 90.0f}, 20.0f, 24.0f};
+    const Rect currentEnemy{{8.0f, 100.0f}, 24.0f, 24.0f};
+    const Rect previousEnemy = currentEnemy;
+    Check(EnemyCollisionSystemDetail::IsStomp(previousPlayer, currentPlayer, currentEnemy,
+                                               previousEnemy, 5.0f, false),
+          "falling onto an enemy from above is a stomp");
+    Check(!EnemyCollisionSystemDetail::IsStomp(
+              Rect{{0.0f, 105.0f}, 20.0f, 24.0f}, currentPlayer, currentEnemy,
+              previousEnemy, 5.0f, false),
+          "side contact is not a stomp");
+    Check(!EnemyCollisionSystemDetail::IsStomp(
+              Rect{{10.0f, 125.0f}, 20.0f, 24.0f}, currentPlayer, currentEnemy,
+              previousEnemy, 5.0f, false),
+          "hitting an enemy from below is not a stomp");
+    Check(!EnemyCollisionSystemDetail::IsStomp(previousPlayer, currentPlayer, currentEnemy,
+                                               previousEnemy, 0.0f, false) &&
+              !EnemyCollisionSystemDetail::IsStomp(previousPlayer, currentPlayer, currentEnemy,
+                                                   previousEnemy, -1.0f, false),
+          "only downward player motion can stomp");
+    Check(!EnemyCollisionSystemDetail::IsStomp(previousPlayer, currentPlayer, currentEnemy,
+                                               previousEnemy, 5.0f, true),
+          "defeated enemies cannot be stomped again");
+
+    int removeTimer = 2;
+    Check(!EnemyCollisionSystemDetail::AdvanceDefeatTimer(removeTimer) &&
+              removeTimer == 1,
+          "defeat timer counts down while the enemy remains");
+    Check(EnemyCollisionSystemDetail::AdvanceDefeatTimer(removeTimer) &&
+              removeTimer == 0,
+          "defeat timer signals removal at zero");
 }
 
 // AI-assisted regression coverage for issues #10, #14, and #18; see ABOUT.TXT.
@@ -240,6 +296,9 @@ void TestCollectibleEligibility() {
               entities.HasComponent<CollisionComponent>(enemy),
               entities.HasComponent<LocationComponent>(enemy)),
           "dynamic entities without a collectible component cannot be collected");
+    Check(CollisionSystemDetail::DynamicCollisionVelocity(
+              10.0f, entities.HasComponent<CollectibleComponent>(enemy)) == 0.0f,
+          "enemies without a collectible component do not bounce off static obstacles");
     Check(CollisionSystemDetail::CanBeCollected(true, true, true),
           "collectibles with collision and location components can be collected");
     Check(!CollisionSystemDetail::CanBeCollected(true, false, true),
@@ -323,6 +382,34 @@ void TestDeferredParticleRequests() {
           "deferred emission creates each requested particle");
 }
 
+void TestStompParticleQueueAndLifetime() {
+    TestManager entities;
+    const EntityID actor = entities.CreateEntity("actor");
+    entities.AddComponent(actor, LocationComponent{Point2D(10.0f, 20.0f)});
+
+    ParticleSprites sprites;
+    sprites.spark.textureID = 29;
+    sprites.spark.bounds = Rect{Point2D(-6.0f, -6.0f), 12.0f, 12.0f};
+    sprites.spark.worldSpace = true;
+    sprites.spark.layer = 2;
+    sprites.configured = true;
+
+    std::vector<ParticleRequest> requests;
+    ParticleSystemDetail::QueueStompParticles(requests, Point2D(30.0f, 40.0f), sprites);
+    Check(requests.size() == 1 && requests[0].count == 16 &&
+              requests[0].position.x == 30.0f && requests[0].position.y == 40.0f,
+          "one stomp queues its particle burst at the enemy top center");
+
+    EmitParticleRequests(entities, requests);
+    Check(entities.GetComponentStorage<ParticleComponent>().Size() == 16,
+          "queued stomp request emits the expected particle count");
+    for (int frame = 0; frame < 20; ++frame) {
+        ParticleSystemDetail::UpdateParticles(entities);
+    }
+    Check(CountValidEntities(entities) == 1,
+          "stomp particles expire and are removed after their lifetime");
+}
+
 // AI-assisted regression coverage for input issue #22; see ABOUT.TXT.
 void TestInputHelpers() {
     InputComponent input(0);
@@ -402,6 +489,7 @@ void TestSpawnStar() {
     spawnerCollision.staticEntity = 1;
     spawnerCollision.collisionBox = Rect{Point2D(0.0f, 0.0f), 64.0f, 64.0f};
     entities.AddComponent(spawnerID, spawnerCollision);
+    entities.AddComponent(spawnerID, EnemyComponent{});
 
     std::mt19937 randomGenerator(42);
     const SpawnSystemDetail::SpawnRequest request{spawnerID, 17, &starShader, 2};
@@ -428,7 +516,7 @@ void TestSpawnStar() {
           "spawned star uses its configured layer and world space sprite");
     Check(entities.HasComponent<CollectibleComponent>(starID) &&
               entities.GetComponent<CollectibleComponent>(starID).points == 1,
-          "spawned stars are collectibles worth one point");
+          "stars dropped by enemies are collectibles worth one point");
     const Point2D velocity = entities.GetComponent<MovementComponent>(starID).velocity;
     Check(std::abs(std::sqrt(velocity.x * velocity.x + velocity.y * velocity.y) -
                    SpawnSystemDetail::kStarSpeed) < 0.001f,
@@ -510,10 +598,12 @@ int main() {
     TestComponents();
     TestEveryComponentType();
     TestCollisionGeometry();
+    TestEnemyHelpers();
     TestCollectibleEligibility();
     TestPlayerAnimationStates();
     TestParticleFade();
     TestDeferredParticleRequests();
+    TestStompParticleQueueAndLifetime();
     TestInputHelpers();
     TestCameraHelpers();
     TestSpawnStar();
