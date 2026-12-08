@@ -31,6 +31,10 @@ const float kLookAheadMinSpeed = 1.0f;
 
 // edge size as screen fraction
 const float kVerticalEdge = 0.2f;
+// share of height gap closed per frame
+const float kVerticalSpeed = 0.08f;
+// player sits this far below center
+const float kHighGroundOffset = 64.0f;
 
 inline float TrackHorizontalPosition(float cameraX, float targetX, float worldUnitsPerPixel,
                                      float screenWidth, float followSpeed) {
@@ -169,7 +173,7 @@ public:
                     entities.template GetComponent<RespawnComponent>(targetID);
                 if (respawn.justRespawned) {
                     camera.position = camera.startPosition;
-                    camera.lookAhead = 0.0f;
+                    camera.lookAhead = kLookAheadDistance;
                     respawn.justRespawned = false;
                 }
             }
@@ -204,10 +208,22 @@ public:
                 targetY += targetBox.height / 2.0f;
             }
 
+            // in the air keep the height
+            float goalY = camera.position.y;
+            if (entities.template HasComponent<CollisionComponent>(targetID) &&
+                entities.template GetComponent<CollisionComponent>(targetID).onGround) {
+                // standing up high raises the camera
+                goalY = camera.startPosition.y;
+                float highGoal = targetY + kHighGroundOffset;
+                if (highGoal < goalY) {
+                    goalY = highGoal;
+                }
+            }
+            camera.position.y += (goalY - camera.position.y) * kVerticalSpeed;
+
             // follow only near top or bottom
             float viewHeight = windowBounds.height * camera.worldUnitsPerPixel;
-            camera.position.y =
-                TrackVerticalPosition(camera.startPosition.y, targetY, viewHeight);
+            camera.position.y = TrackVerticalPosition(camera.position.y, targetY, viewHeight);
 
             Point2D shakeOffset{};
             if (entities.template HasComponent<CameraShakeComponent>(cameraID)) {

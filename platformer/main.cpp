@@ -469,6 +469,17 @@ void HandleCamera(Scene& scene, ECSEngine::EntityID player) {
     cameraComponent.position = ECSEngine::Point2D(512, 808);
     cameraComponent.worldUnitsPerPixel = 1.0f;
     cameraComponent.speed = 0.15f;
+
+    // start already leading to the right
+    const float playerCenterX =
+        entities.GetComponent<ECSEngine::LocationComponent>(player).loc.x + 32.0f;
+    const float screenWidth = scene.GetWindowManager().GetWindowBounds().width;
+    cameraComponent.lookAhead = ECSEngine::CameraSystemDetail::kLookAheadDistance;
+
+    // keep target at right soft edge
+    const float rightEdge = (1.0f - ECSEngine::CameraSystemDetail::kSoftMargin) * screenWidth;
+    cameraComponent.position.x =
+        playerCenterX + cameraComponent.lookAhead - rightEdge + screenWidth / 2.0f;
     cameraComponent.startPosition = cameraComponent.position;
     entities.AddComponent(camera, cameraComponent);
 
@@ -529,11 +540,30 @@ ECSEngine::EntityID CreateTotalDisplay(Scene& scene, int grandTotal) {
 
     ECSEngine::TextComponent text;
     text.text = "TOTAL " + std::to_string(grandTotal);
-    text.fontName = "future";
-    text.size = 16;
+    text.fontName = "pixel";
+    text.size = 32;
     text.color = sf::Color::White;
     entities.AddComponent(total, text);
     return total;
+}
+
+// text placed in the level
+void AddWorldText(Scene& scene, const std::string& words, float column, float row) {
+    ECSEngine::EntityManager<COMPONENTS>& entities = scene.GetEntityManager();
+    const ECSEngine::EntityID label = entities.CreateEntity("worldText");
+
+    // center the text on the tile
+    ECSEngine::LocationComponent location;
+    location.loc = ECSEngine::Point2D(column * 64.0f + 32.0f, row * 64.0f + 32.0f);
+    entities.AddComponent(label, location);
+
+    ECSEngine::TextComponent text;
+    text.text = words;
+    text.fontName = "pixel";
+    text.size = 48;
+    text.color = sf::Color::Black;
+    text.inWorld = true;
+    entities.AddComponent(label, text);
 }
 
 // stars that open each level's door
@@ -541,9 +571,30 @@ int StarsNeeded(int levelNumber) {
     if (levelNumber == 1) {
         return 6;
     }
+    if (levelNumber == 2) {
+        return 8;
+    }
+    if (levelNumber == 3) {
+        return 15;
+    }
 
     // blank levels have no stars yet
     return 0;
+}
+
+// level name and stars to pass
+void AddLevelBanner(EngineView& engine, Scene& scene, int levelNumber) {
+    // title above the spawn
+    AddWorldText(scene, "LEVEL " + std::to_string(levelNumber), 13.0f, 11.0f);
+
+    // stars needed then a star icon
+    AddWorldText(scene, std::to_string(StarsNeeded(levelNumber)), 11.75f, 11.5f);
+    ECSEngine::Rect starSource{ECSEngine::Point2D(195, 455), 64, 64};
+    ECSEngine::SpriteID starSprite = engine.GetSpriteManager().RegisterTexture(
+        gResourcePath + "spritesheet-tiles-default.png", starSource);
+    ECSEngine::EntityID icon = scene.GetEntityManager().CreateEntity("bannerStar");
+    AddWorldLocationAndSprite(scene, icon, 800.0f, 752.0f, starSprite, 32.0f, 32.0f, 2);
+    AddWorldText(scene, "TO PASS", 13.5f, 11.5f);
 }
 
 std::shared_ptr<Scene> MakeLevelScene(EngineView& engine, int levelNumber, int grandTotal) {
@@ -571,12 +622,26 @@ std::shared_ptr<Scene> MakeLevelScene(EngineView& engine, int levelNumber, int g
 
     // stop climbing over the walls
     // player cannot go above row 3
-    AddCeiling(scene, 3, levelWidth);
+    // level 3 reaches higher up
+    int ceilingRow = 3;
+    if (levelNumber == 3) {
+        ceilingRow = -6;
+    }
+    AddCeiling(scene, ceilingRow, levelWidth);
 
     const ECSEngine::EntityID player = SetupPlayer(engine, scene);
     CreateScoreDisplay(engine, scene);
     const ECSEngine::EntityID totalText = CreateTotalDisplay(scene, grandTotal);
     HandleCamera(scene, player);
+
+    AddLevelBanner(engine, scene, levelNumber);
+
+    // tutorial text in level 1
+    if (levelNumber == 1) {
+        AddWorldText(scene, "Z TO JUMP", 19.0f, 11.0f);
+        AddWorldText(scene, "HOLD Z TO JUMP HIGHER", 19.0f, 11.5f);
+        AddWorldText(scene, "C TO DASH", 46.0f, 13.0f);
+    }
 
     ECSEngine::SystemManager<COMPONENTS>& systems = scene.GetSystemManager();
     systems.AddSystem(std::make_unique<ECSEngine::EventSystem<COMPONENTS>>());
@@ -624,7 +689,7 @@ int main(int argc, char* argv[]) {
     LoadSounds(engine);
 
     // font for all game text
-    engine.GetFontManager().RegisterFont(gResourcePath + "fonts/kenney-future.ttf", "future");
+    engine.GetFontManager().RegisterFont(gResourcePath + "fonts/kenney-pixel.ttf", "pixel");
 
     engine.AddScene(MakeMenuScene(engine));
     engine.Run();

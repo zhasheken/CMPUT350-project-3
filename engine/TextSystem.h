@@ -58,6 +58,11 @@ public:
             sf::FloatRect local = text.getLocalBounds();
             text.setOrigin(local.position + local.size / 2.0f);
             Point2D location = entities.template GetComponent<LocationComponent>(owner).loc;
+
+            // world text scrolls with the camera
+            if (textComponent.inWorld) {
+                location = scene->GetWindowManager().WorldToWindow(location);
+            }
             text.setPosition(sf::Vector2f(location.x, location.y));
             window->draw(text);
         }
