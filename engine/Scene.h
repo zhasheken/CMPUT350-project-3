@@ -21,6 +21,8 @@ enum tSceneReturn {
 template <typename... Components>
 class SceneView {
 public:
+	virtual ~SceneView() = default;
+
 	virtual EntityManager<Components...> &GetEntityManager() = 0;
 	virtual WindowManager &GetWindowManager() = 0;
 	virtual SystemManager<Components...> &GetSystemManager() = 0;

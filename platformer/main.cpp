@@ -13,6 +13,7 @@
 #include "CollisionComponent.h"
 #include "CollisionLateSystem.h"
 #include "CollisionSystem.h"
+#include "CollectibleComponent.h"
 #include "DebugDrawSystem.h"
 #include "DoorComponent.h"
 #include "DoorSystem.h"
@@ -27,6 +28,7 @@
 #include "MovementComponent.h"
 #include "MovementSystem.h"
 #include "ParticleSystem.h"
+#include "PlayerAnimationComponent.h"
 #include "PlayerAnimationSystem.h"
 #include "RespawnComponent.h"
 #include "Scene.h"
@@ -37,14 +39,13 @@
 #include "SpawnSystem.h"
 #include "SpriteComponent.h"
 #include "SpriteSystem.h"
-#include "TextComponent.h"
 #include "TextSystem.h"
 #include "TotalDisplaySystem.h"
 
 std::string gResourcePath = "../assets/";
 
 // every sound the game plays
-void LoadSounds(EngineView& engine) {
+void LoadSounds(Engine& engine) {
     engine.GetSoundManager().RegisterSound(gResourcePath + "footstep_grass_003.ogg", "land");
     engine.GetSoundManager().RegisterSound(gResourcePath + "sfx_gem.ogg", "star");
     engine.GetSoundManager().RegisterSound(gResourcePath + "sfx_jump.ogg", "jump");
@@ -83,21 +84,33 @@ void AddSolidObstacleCollision(Scene& scene, ECSEngine::EntityID entity,
     scene.GetEntityManager().AddComponent(entity, collision);
 }
 
-// invisible wall above the map
-void AddCeiling(Scene& scene, int topRow, float levelWidth) {
-    ECSEngine::EntityManager<COMPONENTS>& entities = scene.GetEntityManager();
-    ECSEngine::EntityID ceiling = entities.CreateEntity("ceiling");
+// AI-assisted gameplay particle and scene wiring for issues #10/#14/#17/#18; see ABOUT.TXT.
+ECSEngine::ParticleSprites MakeParticleSprites(EngineView& engine) {
+    ECSEngine::ParticleSprites sprites;
+    ECSEngine::SpriteManager& spriteManager = engine.GetSpriteManager();
+    const std::string sheet = gResourcePath + "spritesheet-tiles-default.png";
 
-    // sits just above the top row
-    float topRowY = static_cast<float>(topRow) * 64.0f;
-    ECSEngine::LocationComponent location;
-    location.loc.x = 0.0f;
-    location.loc.y = topRowY - 64.0f;
-    entities.AddComponent(ceiling, location);
+    // white snow pile in the sheet
+    const ECSEngine::SpriteID dustID = spriteManager.RegisterTexture(
+        sheet, ECSEngine::Rect{ECSEngine::Point2D(1105, 434), 64, 20});
+    sprites.dust.textureID = dustID;
+    sprites.dust.bounds = ECSEngine::Rect{ECSEngine::Point2D(-12.0f, -8.0f), 24.0f, 8.0f};
+    sprites.dust.worldSpace = true;
+    sprites.dust.layer = 2;
 
-    // solid but has no sprite
-    ECSEngine::Rect ceilingBox{ECSEngine::Point2D(0, 0), levelWidth, 64};
-    AddSolidObstacleCollision(scene, ceiling, ceilingBox);
+    // smaller snow puffs for dash and stomp
+    sprites.spark.textureID = dustID;
+    sprites.spark.bounds = ECSEngine::Rect{ECSEngine::Point2D(-9.0f, -3.0f), 18.0f, 6.0f};
+    sprites.spark.worldSpace = true;
+    sprites.spark.layer = 2;
+
+    sprites.starBurst = sprites.spark;
+    sprites.starBurst.textureID = spriteManager.RegisterTexture(
+        sheet, ECSEngine::Rect{ECSEngine::Point2D(195, 455), 64, 64});
+    sprites.starBurst.bounds =
+        ECSEngine::Rect{ECSEngine::Point2D(-10.0f, -10.0f), 20.0f, 20.0f};
+    sprites.configured = true;
+    return sprites;
 }
 
 // make an entity spawn stars
@@ -110,8 +123,7 @@ void AddStarSpawn(EngineView& engine, Scene& scene, ECSEngine::EntityID entity,
     spawn.entityID = entity;
     spawn.spawnType = "star";
     spawn.spawnShader = scene.GetShaderManager().GetShader("pulsingStars");
-    // same layer as the world
-    spawn.spawnLayer = 1;
+    spawn.spawnLayer = 2;
     spawn.spawnTextureID = engine.GetSpriteManager().RegisterTexture(
         resourcePath + "spritesheet-tiles-default.png", starSource);
 
@@ -122,113 +134,10 @@ void AddStarSpawn(EngineView& engine, Scene& scene, ECSEngine::EntityID entity,
     scene.GetEntityManager().AddComponent(entity, spawn);
 }
 
-// place a star that stays still
 void AddCollectableStar(EngineView& engine, Scene& scene, float x, float y,
-                        const std::string& resourcePath) {
-    ECSEngine::EntityManager<COMPONENTS>& entities = scene.GetEntityManager();
-    ECSEngine::EntityID star = entities.CreateEntity("star");
-
-    // star sprite in the sheet
-    ECSEngine::Rect starSource{ECSEngine::Point2D(195, 455), 64, 64};
-    ECSEngine::SpriteID starSprite = engine.GetSpriteManager().RegisterTexture(
-        resourcePath + "spritesheet-tiles-default.png", starSource);
-    AddWorldLocationAndSprite(scene, star, x, y, starSprite, 64, 64, 1);
-    entities.GetComponent<ECSEngine::SpriteComponent>(star).shader =
-        scene.GetShaderManager().GetShader("pulsingStars");
-
-    // collectable but not moving
-    ECSEngine::CollisionComponent starCollision;
-    starCollision.collisionBox = ECSEngine::Rect{ECSEngine::Point2D(0, 0), 64, 64};
-    entities.AddComponent(star, starCollision);
-
-    ECSEngine::MovementComponent starMovement;
-    entities.AddComponent(star, starMovement);
-}
-
-// sprite for the landing dust
-ECSEngine::SpriteComponent MakeDustSprite(EngineView& engine) {
-    // white snow pile in the sheet
-    ECSEngine::Rect dustSource{ECSEngine::Point2D(1105, 434), 64, 20};
-    ECSEngine::SpriteID dustID = engine.GetSpriteManager().RegisterTexture(
-        gResourcePath + "spritesheet-tiles-default.png", dustSource);
-
-    ECSEngine::SpriteComponent dustSprite;
-    dustSprite.textureID = dustID;
-    // centered on the player's feet
-    dustSprite.bounds.topLeft.x = -12.0f;
-    dustSprite.bounds.topLeft.y = -8.0f;
-    dustSprite.bounds.width = 24;
-    dustSprite.bounds.height = 8;
-    dustSprite.worldSpace = true;
-    dustSprite.layer = 1;
-    return dustSprite;
-}
-
-// load the 0 to 9 sprites
-void RegisterDigitSprites(EngineView& engine, ECSEngine::SpriteID digitSprites[10]) {
-    for (int digit = 0; digit < 10; digit++) {
-        // digits 0 to 4 on one row
-        int digitX = 845 + digit * 65;
-        int digitY = 195;
-
-        // digits 5 to 9 on next row
-        if (digit >= 5) {
-            digitX = (digit - 5) * 65;
-            digitY = 260;
-        }
-
-        ECSEngine::Rect digitSpriteRect{ECSEngine::Point2D(digitX, digitY), 64, 64};
-        digitSprites[digit] = engine.GetSpriteManager().RegisterTexture(
-            gResourcePath + "spritesheet-tiles-default.png", digitSpriteRect);
-    }
-}
-
-// door top and bottom tiles
+                        const std::string& resourcePath);
 void AddDoor(EngineView& engine, Scene& scene, float x, float y,
-             const std::string& resourcePath) {
-    ECSEngine::EntityManager<COMPONENTS>& entities = scene.GetEntityManager();
-    ECSEngine::SpriteManager& spriteManager = engine.GetSpriteManager();
-
-    // open door sprites in the sheet
-    ECSEngine::Rect topSource{ECSEngine::Point2D(520, 130), 64, 64};
-    ECSEngine::Rect bottomSource{ECSEngine::Point2D(455, 130), 64, 64};
-    ECSEngine::SpriteID topSprite =
-        spriteManager.RegisterTexture(resourcePath + "spritesheet-tiles-default.png", topSource);
-    ECSEngine::SpriteID bottomSprite =
-        spriteManager.RegisterTexture(resourcePath + "spritesheet-tiles-default.png", bottomSource);
-
-    // top half is only decoration
-    ECSEngine::EntityID doorTop = entities.CreateEntity("doorTop");
-    AddWorldLocationAndSprite(scene, doorTop, x, y - 64.0f, topSprite, 64, 64, 1);
-
-    // bottom half is the doorway
-    ECSEngine::EntityID door = entities.CreateEntity("door");
-    AddWorldLocationAndSprite(scene, door, x, y, bottomSprite, 64, 64, 1);
-
-    // yellow lock box above the door
-    ECSEngine::Rect lockSource{ECSEngine::Point2D(325, 390), 64, 64};
-    ECSEngine::SpriteID lockSprite =
-        spriteManager.RegisterTexture(resourcePath + "spritesheet-tiles-default.png", lockSource);
-    ECSEngine::EntityID lock = entities.CreateEntity("doorLock");
-    AddWorldLocationAndSprite(scene, lock, x, y - 128.0f, lockSprite, 64, 64, 1);
-
-    // two digits of stars left, above the lock box
-    ECSEngine::DoorComponent doorComponent;
-    RegisterDigitSprites(engine, doorComponent.digitSprites);
-    ECSEngine::EntityID tens = entities.CreateEntity("doorTens");
-    AddWorldLocationAndSprite(scene, tens, x - 7.0f, y - 184.0f, doorComponent.digitSprites[0],
-                              48, 48, 1);
-    ECSEngine::EntityID ones = entities.CreateEntity("doorOnes");
-    AddWorldLocationAndSprite(scene, ones, x + 23.0f, y - 184.0f, doorComponent.digitSprites[0],
-                              48, 48, 1);
-
-    // starts locked until enough stars
-    doorComponent.isOpen = false;
-    doorComponent.lockEntity = lock;
-    doorComponent.tensEntity = tens;
-    doorComponent.onesEntity = ones;
-    entities.AddComponent(door, doorComponent);
-}
+             const std::string& resourcePath);
 
 // build entities from a map file
 float LoadMap(EngineView& engine, Scene& scene, const std::string& resourcePath,
@@ -308,17 +217,12 @@ float LoadMap(EngineView& engine, Scene& scene, const std::string& resourcePath,
                 continue;
             }
 
-            // tile position in the world
-            float x = originX + column * tileWidth;
-            float y = originY + row * tileHeight;
-
-            // stars are pickups not tiles
+            const float x = originX + column * tileWidth;
+            const float y = originY + row * tileHeight;
             if (symbol == '*') {
                 AddCollectableStar(engine, scene, x, y, resourcePath);
                 continue;
             }
-
-            // doors lead to the next level
             if (symbol == 'D') {
                 AddDoor(engine, scene, x, y, resourcePath);
                 continue;
@@ -346,7 +250,6 @@ float LoadMap(EngineView& engine, Scene& scene, const std::string& resourcePath,
         }
     }
 
-    // map width in pixels
     return static_cast<float>(gridWidth) * tileWidth;
 }
 
@@ -356,10 +259,10 @@ ECSEngine::EntityID SetupPlayer(EngineView& engine, Scene& scene) {
     ECSEngine::EntityID player = entities.CreateEntity("player");
 
     // yellow character in the sheet
-    ECSEngine::Rect playerSource{ECSEngine::Point2D(774, 645), 128, 128};
     ECSEngine::SpriteID playerSprite = engine.GetSpriteManager().RegisterTexture(
-        gResourcePath + "spritesheet-characters-default.png", playerSource);
-    AddWorldLocationAndSprite(scene, player, 13 * 64, 10 * 64, playerSprite, 64, 64, 1);
+        gResourcePath + "spritesheet-characters-default.png",
+        ECSEngine::Rect{ECSEngine::Point2D(774, 645), 128, 128});
+    AddWorldLocationAndSprite(scene, player, 13 * 64, 10 * 64, playerSprite, 64, 64, 2);
 
     // box around the body only
     ECSEngine::CollisionComponent playerCollision;
@@ -371,6 +274,7 @@ ECSEngine::EntityID SetupPlayer(EngineView& engine, Scene& scene) {
 
     ECSEngine::InputComponent playerInput(player);
     entities.AddComponent(player, playerInput);
+    entities.AddComponent(player, ECSEngine::PlayerAnimationComponent{});
 
     ECSEngine::GravityComponent playerGravity(ECSEngine::Point2D(0.0f, 0.7f));
     entities.AddComponent(player, playerGravity);
@@ -383,26 +287,83 @@ ECSEngine::EntityID SetupPlayer(EngineView& engine, Scene& scene) {
     return player;
 }
 
-// one character frame in the sheet
-ECSEngine::SpriteID RegisterCharacterFrame(EngineView& engine, float x, float y) {
-    ECSEngine::Rect source{ECSEngine::Point2D(x, y), 128, 128};
-    return engine.GetSpriteManager().RegisterTexture(
-        gResourcePath + "spritesheet-characters-default.png", source);
+// place a star that stays still
+void AddCollectableStar(EngineView& engine, Scene& scene, float x, float y,
+                        const std::string& resourcePath) {
+    ECSEngine::EntityManager<COMPONENTS>& entities = scene.GetEntityManager();
+    ECSEngine::EntityID star = entities.CreateEntity("star");
+
+    // star sprite in the sheet
+    ECSEngine::Rect starSource{ECSEngine::Point2D(195, 455), 64, 64};
+    ECSEngine::SpriteID starSprite = engine.GetSpriteManager().RegisterTexture(
+        resourcePath + "spritesheet-tiles-default.png", starSource);
+    AddWorldLocationAndSprite(scene, star, x, y, starSprite, 64, 64, 2);
+
+    // collectable but not moving
+    ECSEngine::CollisionComponent starCollision;
+    starCollision.collisionBox = ECSEngine::Rect{ECSEngine::Point2D(0, 0), 64, 64};
+    entities.AddComponent(star, starCollision);
+
+    entities.AddComponent(star, ECSEngine::CollectibleComponent{});
+    entities.GetComponent<ECSEngine::SpriteComponent>(star).shader =
+        scene.GetShaderManager().GetShader("pulsingStars");
 }
 
-// player idle, walk and jump frames
-std::unique_ptr<PlayerAnimationSystem> MakePlayerAnimationSystem(EngineView& engine) {
-    std::vector<ECSEngine::SpriteID> idleFrames;
-    idleFrames.push_back(RegisterCharacterFrame(engine, 774, 645));
+// load the 0 to 9 sprites
+void RegisterDigitSprites(EngineView& engine, ECSEngine::SpriteID digitSprites[10]) {
+    for (int digit = 0; digit < 10; digit++) {
+        // digits 0 to 4 on one row
+        int digitX = 845 + digit * 65;
+        int digitY = 195;
 
-    std::vector<ECSEngine::SpriteID> walkFrames;
-    walkFrames.push_back(RegisterCharacterFrame(engine, 129, 774));
-    walkFrames.push_back(RegisterCharacterFrame(engine, 258, 774));
+        // digits 5 to 9 on next row
+        if (digit >= 5) {
+            digitX = (digit - 5) * 65;
+            digitY = 260;
+        }
 
-    std::vector<ECSEngine::SpriteID> jumpFrames;
-    jumpFrames.push_back(RegisterCharacterFrame(engine, 0, 774));
+        ECSEngine::Rect digitSpriteRect{ECSEngine::Point2D(digitX, digitY), 64, 64};
+        digitSprites[digit] = engine.GetSpriteManager().RegisterTexture(
+            gResourcePath + "spritesheet-tiles-default.png", digitSpriteRect);
+    }
+}
 
-    return std::make_unique<PlayerAnimationSystem>(idleFrames, walkFrames, jumpFrames);
+void AddDoor(EngineView& engine, Scene& scene, float x, float y,
+             const std::string& resourcePath) {
+    ECSEngine::EntityManager<COMPONENTS>& entities = scene.GetEntityManager();
+    ECSEngine::SpriteManager& spriteManager = engine.GetSpriteManager();
+    const std::string sheet = resourcePath + "spritesheet-tiles-default.png";
+
+    const ECSEngine::SpriteID topSprite = spriteManager.RegisterTexture(
+        sheet, ECSEngine::Rect{ECSEngine::Point2D(520, 130), 64, 64});
+    const ECSEngine::SpriteID bottomSprite = spriteManager.RegisterTexture(
+        sheet, ECSEngine::Rect{ECSEngine::Point2D(455, 130), 64, 64});
+    const ECSEngine::EntityID doorTop = entities.CreateEntity("doorTop");
+    AddWorldLocationAndSprite(scene, doorTop, x, y - 64.0f, topSprite, 64, 64, 2);
+
+    const ECSEngine::EntityID door = entities.CreateEntity("door");
+    AddWorldLocationAndSprite(scene, door, x, y, bottomSprite, 64, 64, 2);
+
+    const ECSEngine::SpriteID lockSprite = spriteManager.RegisterTexture(
+        sheet, ECSEngine::Rect{ECSEngine::Point2D(325, 390), 64, 64});
+    const ECSEngine::EntityID lock = entities.CreateEntity("doorLock");
+    AddWorldLocationAndSprite(scene, lock, x, y - 128.0f, lockSprite, 64, 64, 2);
+
+    ECSEngine::DoorComponent doorComponent;
+    RegisterDigitSprites(engine, doorComponent.digitSprites);
+    const ECSEngine::EntityID tens = entities.CreateEntity("doorTens");
+    AddWorldLocationAndSprite(scene, tens, x - 7.0f, y - 184.0f,
+                              doorComponent.digitSprites[0], 48, 48, 2);
+    const ECSEngine::EntityID ones = entities.CreateEntity("doorOnes");
+    AddWorldLocationAndSprite(scene, ones, x + 23.0f, y - 184.0f,
+                              doorComponent.digitSprites[0], 48, 48, 2);
+
+    doorComponent.isOpen = false;
+    doorComponent.topEntity = doorTop;
+    doorComponent.lockEntity = lock;
+    doorComponent.tensEntity = tens;
+    doorComponent.onesEntity = ones;
+    entities.AddComponent(door, doorComponent);
 }
 
 // one digit fixed on screen
@@ -451,11 +412,9 @@ void HandleCamera(Scene& scene, ECSEngine::EntityID player) {
 
     // start on the current view
     ECSEngine::CameraComponent cameraComponent;
-    // fixed height shows more sky
     cameraComponent.position = ECSEngine::Point2D(512, 808);
     cameraComponent.worldUnitsPerPixel = 1.0f;
     cameraComponent.speed = 0.15f;
-    // respawn returns camera here
     cameraComponent.startPosition = cameraComponent.position;
     entities.AddComponent(camera, cameraComponent);
 
@@ -465,15 +424,53 @@ void HandleCamera(Scene& scene, ECSEngine::EntityID player) {
     entities.AddComponent(camera, follower);
 }
 
-// total from earlier levels, under score
+// invisible wall above the map
+void AddCeiling(Scene& scene, int topRow, float levelWidth) {
+    ECSEngine::EntityManager<COMPONENTS>& entities = scene.GetEntityManager();
+    ECSEngine::EntityID ceiling = entities.CreateEntity("ceiling");
+
+    // sits just above the top row
+    float topRowY = static_cast<float>(topRow) * 64.0f;
+    ECSEngine::LocationComponent location;
+    location.loc.x = 0.0f;
+    location.loc.y = topRowY - 64.0f;
+    entities.AddComponent(ceiling, location);
+
+    // solid but has no sprite
+    ECSEngine::Rect ceilingBox{ECSEngine::Point2D(0, 0), levelWidth, 64};
+    AddSolidObstacleCollision(scene, ceiling, ceilingBox);
+}
+
+ECSEngine::SpriteID RegisterCharacterFrame(EngineView& engine, float x, float y) {
+    return engine.GetSpriteManager().RegisterTexture(
+        gResourcePath + "spritesheet-characters-default.png",
+        ECSEngine::Rect{ECSEngine::Point2D(x, y), 128.0f, 128.0f});
+}
+
+std::unique_ptr<PlayerAnimationSystem> MakePlayerAnimationSystem(
+    EngineView& engine, sf::Shader* dashCooldownShader) {
+    std::vector<ECSEngine::SpriteID> idleFrames{
+        RegisterCharacterFrame(engine, 774.0f, 645.0f)};
+    std::vector<ECSEngine::SpriteID> walkFrames{
+        RegisterCharacterFrame(engine, 129.0f, 774.0f),
+        RegisterCharacterFrame(engine, 258.0f, 774.0f)};
+    std::vector<ECSEngine::SpriteID> jumpFrames{
+        RegisterCharacterFrame(engine, 0.0f, 774.0f)};
+    std::vector<ECSEngine::SpriteID> fallFrames = jumpFrames;
+    std::vector<ECSEngine::SpriteID> dashFrames{
+        RegisterCharacterFrame(engine, 258.0f, 774.0f)};
+    std::vector<ECSEngine::SpriteID> wallSlideFrames = jumpFrames;
+
+    return std::make_unique<PlayerAnimationSystem>(
+        idleFrames, walkFrames, jumpFrames, fallFrames, dashFrames, wallSlideFrames,
+        dashCooldownShader);
+}
+
 ECSEngine::EntityID CreateTotalDisplay(Scene& scene, int grandTotal) {
     ECSEngine::EntityManager<COMPONENTS>& entities = scene.GetEntityManager();
-
-    // centered under the three digits
-    ECSEngine::EntityID total = entities.CreateEntity("grandTotal");
+    const ECSEngine::EntityID total = entities.CreateEntity("grandTotal");
     ECSEngine::LocationComponent location;
-    location.loc.x = 70.0f;
-    location.loc.y = 78.0f;
+    location.loc = ECSEngine::Point2D(70.0f, 78.0f);
     entities.AddComponent(total, location);
 
     ECSEngine::TextComponent text;
@@ -482,14 +479,13 @@ ECSEngine::EntityID CreateTotalDisplay(Scene& scene, int grandTotal) {
     text.size = 16;
     text.color = sf::Color::White;
     entities.AddComponent(total, text);
-
     return total;
 }
 
 // stars that open each level's door
 int StarsNeeded(int levelNumber) {
     if (levelNumber == 1) {
-        return 4;
+        return 6;
     }
 
     // blank levels have no stars yet
@@ -497,18 +493,20 @@ int StarsNeeded(int levelNumber) {
 }
 
 std::shared_ptr<Scene> MakeLevelScene(EngineView& engine, int levelNumber, int grandTotal) {
-    // gameplay runs in one scene
     std::shared_ptr<Scene> gameplay = engine.MakeScene();
     Scene& scene = *gameplay;
-
     if (sf::Shader::isAvailable()) {
         scene.GetShaderManager().RegisterShader(gResourcePath + "shaders/pulsing-stars.frag",
                                                 "pulsingStars");
         scene.GetShaderManager().RegisterShader(gResourcePath + "shaders/damage-flash.frag",
                                                 "damageFlash");
+        scene.GetShaderManager().RegisterShader(gResourcePath + "shaders/door-glow.frag",
+                                                "doorGlow");
+        scene.GetShaderManager().RegisterShader(gResourcePath + "shaders/dash-cooldown.frag",
+                                                "dashCooldown");
     }
 
-    // Load maps
+    const ECSEngine::ParticleSprites particleSprites = MakeParticleSprites(engine);
     LoadMap(engine, scene, gResourcePath, "sky-far.map", -2);
     LoadMap(engine, scene, gResourcePath, "sky-mid.map", -1);
     LoadMap(engine, scene, gResourcePath, "sky-near.map", 0);
@@ -519,37 +517,33 @@ std::shared_ptr<Scene> MakeLevelScene(EngineView& engine, int levelNumber, int g
     // player cannot go above row 3
     AddCeiling(scene, 3, levelWidth);
 
-    // Place player
-    ECSEngine::EntityID player = SetupPlayer(engine, scene);
-
-    // Setup score component
+    const ECSEngine::EntityID player = SetupPlayer(engine, scene);
     CreateScoreDisplay(engine, scene);
-    ECSEngine::EntityID totalText = CreateTotalDisplay(scene, grandTotal);
-
-    // Setup Camera
+    const ECSEngine::EntityID totalText = CreateTotalDisplay(scene, grandTotal);
     HandleCamera(scene, player);
 
-    // Add all systems
-    ECSEngine::SystemManager<COMPONENTS>& sm = scene.GetSystemManager();
-    sm.AddSystem(std::make_unique<ECSEngine::EventSystem<COMPONENTS>>());
-    sm.AddSystem(std::make_unique<MenuSystem>(kInGame));
-    sm.AddSystem(std::make_unique<ECSEngine::CollisionLateSystem<COMPONENTS>>());
-    sm.AddSystem(std::make_unique<ECSEngine::InputSystem<COMPONENTS>>());
-    sm.AddSystem(std::make_unique<ECSEngine::GravitySystem<COMPONENTS>>());
-    sm.AddSystem(std::make_unique<ECSEngine::MovementSystem<COMPONENTS>>());
-    sm.AddSystem(std::make_unique<ECSEngine::CollisionSystem<COMPONENTS>>(MakeDustSprite(engine)));
-    sm.AddSystem(std::make_unique<ECSEngine::ParticleSystem<COMPONENTS>>());
-    sm.AddSystem(std::make_unique<ECSEngine::ScoreSystem<COMPONENTS>>());
-    sm.AddSystem(std::make_unique<TotalDisplaySystem>(grandTotal, totalText));
-    sm.AddSystem(std::make_unique<ECSEngine::CameraSystem<COMPONENTS>>());
-    sm.AddSystem(MakePlayerAnimationSystem(engine));
-    sm.AddSystem(std::make_unique<ECSEngine::SpriteSystem<COMPONENTS>>(
+    ECSEngine::SystemManager<COMPONENTS>& systems = scene.GetSystemManager();
+    systems.AddSystem(std::make_unique<ECSEngine::EventSystem<COMPONENTS>>());
+    systems.AddSystem(std::make_unique<MenuSystem>(kInGame));
+    systems.AddSystem(std::make_unique<ECSEngine::CollisionLateSystem<COMPONENTS>>());
+    systems.AddSystem(std::make_unique<ECSEngine::InputSystem<COMPONENTS>>(particleSprites));
+    systems.AddSystem(std::make_unique<ECSEngine::GravitySystem<COMPONENTS>>());
+    systems.AddSystem(std::make_unique<ECSEngine::MovementSystem<COMPONENTS>>());
+    systems.AddSystem(std::make_unique<ECSEngine::CollisionSystem<COMPONENTS>>(particleSprites));
+    systems.AddSystem(std::make_unique<ECSEngine::ParticleSystem<COMPONENTS>>());
+    systems.AddSystem(std::make_unique<ECSEngine::ScoreSystem<COMPONENTS>>());
+    systems.AddSystem(std::make_unique<TotalDisplaySystem>(grandTotal, totalText));
+    systems.AddSystem(std::make_unique<ECSEngine::CameraSystem<COMPONENTS>>());
+    systems.AddSystem(MakePlayerAnimationSystem(
+        engine, scene.GetShaderManager().GetShader("dashCooldown")));
+    systems.AddSystem(std::make_unique<ECSEngine::SpawnSystem<COMPONENTS>>());
+    systems.AddSystem(std::make_unique<DoorSystem>(
+        levelNumber, StarsNeeded(levelNumber), grandTotal, particleSprites,
+        scene.GetShaderManager().GetShader("doorGlow")));
+    systems.AddSystem(std::make_unique<ECSEngine::SpriteSystem<COMPONENTS>>(
         std::map<int, float>{{-2, 0.2f}, {-1, 0.5f}, {0, 0.8f}}));
-    sm.AddSystem(std::make_unique<ECSEngine::TextSystem<COMPONENTS>>());
-    sm.AddSystem(std::make_unique<ECSEngine::SpawnSystem<COMPONENTS>>());
-    sm.AddSystem(std::make_unique<ECSEngine::DebugDrawSystem<COMPONENTS>>());
-    sm.AddSystem(std::make_unique<DoorSystem>(levelNumber, StarsNeeded(levelNumber), grandTotal));
-
+    systems.AddSystem(std::make_unique<ECSEngine::TextSystem<COMPONENTS>>());
+    systems.AddSystem(std::make_unique<ECSEngine::DebugDrawSystem<COMPONENTS>>());
     return gameplay;
 }
 
@@ -569,7 +563,6 @@ int main(int argc, char* argv[]) {
     // font for all game text
     engine.GetFontManager().RegisterFont(gResourcePath + "fonts/kenney-future.ttf", "future");
 
-    // the game opens on the menu
     engine.AddScene(MakeMenuScene(engine));
     engine.Run();
     return 0;

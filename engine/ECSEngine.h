@@ -81,7 +81,7 @@ public:
 	{
 		mNewScenes.push_back(scene);
 	}
-	void PopScene()
+	void PopScene() override
 	{
 		mScenes.pop_back();
 	}

@@ -2,12 +2,15 @@
 #define DOORSYSTEM_H
 
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "CollisionComponent.h"
 #include "CollisionSystem.h"
 #include "DoorComponent.h"
 #include "InputComponent.h"
 #include "LocationComponent.h"
+#include "ParticleSystem.h"
 #include "Scenes.h"
 #include "ScoreComponent.h"
 #include "SpriteComponent.h"
@@ -15,11 +18,14 @@
 
 const int kLastLevel = 3;
 
+// AI-assisted door glow and particle effects for issue #17/#18; see ABOUT.TXT.
 class DoorSystem : public ECSEngine::System<COMPONENTS> {
 private:
     int mLevelNumber;
     int mStarsNeeded;
     int mGrandTotal;
+    ECSEngine::ParticleSprites mParticleSprites;
+    sf::Shader* mDoorGlowShader{};
 
     // stars collected in this level
     int LevelScore(ECSEngine::EntityManager<COMPONENTS>& entities) {
@@ -122,8 +128,13 @@ private:
     }
 
 public:
-    DoorSystem(int levelNumber, int starsNeeded, int grandTotal)
-        : mLevelNumber(levelNumber), mStarsNeeded(starsNeeded), mGrandTotal(grandTotal) {}
+    DoorSystem(int levelNumber, int starsNeeded, int grandTotal,
+               ECSEngine::ParticleSprites particleSprites, sf::Shader* doorGlowShader)
+        : mLevelNumber(levelNumber),
+          mStarsNeeded(starsNeeded),
+          mGrandTotal(grandTotal),
+          mParticleSprites(std::move(particleSprites)),
+          mDoorGlowShader(doorGlowShader) {}
 
     // returns this system's name
     const std::string& GetName() const override {
@@ -137,6 +148,8 @@ public:
         ECSEngine::ComponentStorage<ECSEngine::DoorComponent>& doors =
             entities.GetComponentStorage<ECSEngine::DoorComponent>();
         const int levelScore = LevelScore(entities);
+        std::vector<ECSEngine::ParticleRequest> particleRequests;
+        bool leaveLevel = false;
 
         for (size_t i = 0; i < doors.Size(); i++) {
             if (!doors.IsValid(i)) {
@@ -159,6 +172,28 @@ public:
             // enough stars removes the lock
             if (!doorComponent.isOpen) {
                 UnlockDoor(entities, doorComponent);
+                entities.GetComponent<ECSEngine::SpriteComponent>(door).shader =
+                    mDoorGlowShader;
+
+                // top half glows too
+                if (entities.HasComponent<ECSEngine::SpriteComponent>(doorComponent.topEntity)) {
+                    entities.GetComponent<ECSEngine::SpriteComponent>(doorComponent.topEntity)
+                        .shader = mDoorGlowShader;
+                }
+                if (mParticleSprites.configured) {
+                    ECSEngine::Rect doorArea =
+                        entities.GetComponent<ECSEngine::SpriteComponent>(door).bounds;
+                    const ECSEngine::Point2D doorLocation =
+                        entities.GetComponent<ECSEngine::LocationComponent>(door).loc;
+                    doorArea.topLeft.x += doorLocation.x;
+                    doorArea.topLeft.y += doorLocation.y;
+                    particleRequests.push_back(ECSEngine::ParticleSystemDetail::MakeRequest(
+                        ECSEngine::Point2D(doorArea.topLeft.x + doorArea.width / 2.0f,
+                                           doorArea.topLeft.y),
+                        18, mParticleSprites.starBurst,
+                        -ECSEngine::ParticleSystemDetail::kPi / 2.0f,
+                        ECSEngine::ParticleSystemDetail::kPi * 2.0f, 3.0f, 24));
+                }
             }
 
             // door area is its sprite
@@ -183,9 +218,12 @@ public:
             if (mLevelNumber < kLastLevel) {
                 engine->AddScene(MakeLevelScene(*engine, mLevelNumber + 1, newTotal));
             }
-            return ECSEngine::kExit;
+            leaveLevel = true;
+            break;
         }
-        return ECSEngine::kContinue;
+
+        ECSEngine::EmitParticleRequests(entities, particleRequests);
+        return leaveLevel ? ECSEngine::kExit : ECSEngine::kContinue;
     }
 };
 

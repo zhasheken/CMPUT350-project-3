@@ -8,6 +8,7 @@
 #include "CameraFollowerComponent.h"
 #include "CameraShakeComponent.h"
 #include "CollisionComponent.h"
+#include "CollectibleComponent.h"
 #include "DoorComponent.h"
 #include "ECSEngine.h"
 #include "GravityComponent.h"
@@ -15,6 +16,7 @@
 #include "LocationComponent.h"
 #include "MovementComponent.h"
 #include "ParticleComponent.h"
+#include "PlayerAnimationComponent.h"
 #include "RespawnComponent.h"
 #include "Scene.h"
 #include "ScoreComponent.h"
@@ -27,8 +29,9 @@
         ECSEngine::SpriteComponent, ECSEngine::SpawnComponent, ECSEngine::CameraComponent,       \
         ECSEngine::CameraFollowerComponent, ECSEngine::InputComponent,                           \
         ECSEngine::GravityComponent, ECSEngine::CameraShakeComponent, ECSEngine::ScoreComponent, \
-        ECSEngine::RespawnComponent, ECSEngine::TextComponent, ECSEngine::ParticleComponent,     \
-        ECSEngine::DoorComponent
+        ECSEngine::RespawnComponent, ECSEngine::TextComponent, ECSEngine::CollectibleComponent, \
+        ECSEngine::ParticleComponent, ECSEngine::DoorComponent,                                 \
+        ECSEngine::PlayerAnimationComponent
 using Engine = ECSEngine::ECSEngine<COMPONENTS>;
 using Scene = ECSEngine::SceneView<COMPONENTS>;
 using EngineView = ECSEngine::EngineView<COMPONENTS>;
@@ -39,13 +42,8 @@ extern std::string gResourcePath;
 // pause box over the frozen level
 std::shared_ptr<Scene> MakePauseScene(ECSEngine::EngineView<COMPONENTS>& engine);
 
-// the first scene, the main menu
 std::shared_ptr<Scene> MakeMenuScene(EngineView& engine);
-
-// level scene, built in main.cpp
 std::shared_ptr<Scene> MakeLevelScene(EngineView& engine, int levelNumber, int grandTotal);
-
-// map loader, also in main.cpp
 float LoadMap(EngineView& engine, Scene& scene, const std::string& resourcePath,
               const std::string& mapFile, int layer);
 

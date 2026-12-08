@@ -10,6 +10,7 @@
 #include "CameraComponent.h"
 #include "CameraShakeComponent.h"
 #include "CollisionComponent.h"
+#include "CollectibleComponent.h"
 #include "Entity.h"
 #include "EntityManager.h"
 #include "InputComponent.h"
@@ -18,12 +19,11 @@
 #include "ParticleSystem.h"
 #include "RespawnComponent.h"
 #include "ScoreComponent.h"
-#include "SpriteComponent.h"
 #include "SystemManager.h"
 
 namespace ECSEngine {
 
-// AI-assisted static-collision and star-interaction implementation for issues #23/#24;
+// AI-assisted static collision, collectibles, and particle events for issues #10/#18/#23/#24;
 // see ABOUT.TXT.
 namespace CollisionSystemDetail {
 
@@ -37,10 +37,9 @@ constexpr float kStarRestThreshold = 1.0f;
 constexpr float kStarRestitution = 0.7f;
 constexpr int kShakeFrameLimit = 5;
 
-// dust puff when the player lands
-const int kLandingDustCount = 6;
-const float kLandingDustSpeed = 2.0f;
-const int kLandingDustLifetime = 20;
+inline bool CanBeCollected(bool hasCollectible, bool hasCollision, bool hasLocation) {
+    return hasCollectible && hasCollision && hasLocation;
+}
 
 enum class Side { top, bottom, left, right };
 enum class Axis { horizontal, vertical };
@@ -162,12 +161,11 @@ inline float BounceVelocity(float velocity) {
 template <typename... Components>
 class CollisionSystem : public System<Components...> {
 private:
-    // sprite copied by each dust particle
-    SpriteComponent mDustSprite;
+    ParticleSprites mParticleSprites;
 
 public:
-    // landing dust uses this sprite
-    explicit CollisionSystem(const SpriteComponent& dustSprite) : mDustSprite(dustSprite) {}
+    explicit CollisionSystem(ParticleSprites particleSprites = {})
+        : mParticleSprites(std::move(particleSprites)) {}
 
     // Returns this system's stable name.
     const std::string& GetName() const override {
@@ -182,7 +180,9 @@ public:
         EntityManager<Components...>& entities = scene->GetEntityManager();
         std::vector<EntityID> staticEntities;
         std::vector<EntityID> stars;
+        std::vector<EntityID> collectibles;
         std::vector<EntityID> players;
+        std::vector<ParticleRequest> particleRequests;
         std::optional<EntityID> cameraEntity;
         std::optional<EntityID> scoreEntity;
 
@@ -201,19 +201,28 @@ public:
                 scoreEntity = id;
             }
 
-            if (entities.template HasComponent<CollisionComponent>(id) &&
-                entities.template HasComponent<LocationComponent>(id) &&
+            const bool hasCollision =
+                entities.template HasComponent<CollisionComponent>(id);
+            const bool hasLocation = entities.template HasComponent<LocationComponent>(id);
+            const bool hasMovement = entities.template HasComponent<MovementComponent>(id);
+            const bool hasInput = entities.template HasComponent<InputComponent>(id);
+            const bool hasCollectible =
+                entities.template HasComponent<CollectibleComponent>(id);
+
+            if (hasCollision && hasLocation &&
                 entities.template GetComponent<CollisionComponent>(id).staticEntity) {
                 staticEntities.push_back(id);
             }
 
-            if (entities.template HasComponent<CollisionComponent>(id) &&
-                entities.template HasComponent<LocationComponent>(id) &&
-                entities.template HasComponent<MovementComponent>(id) &&
+            if (CanBeCollected(hasCollectible, hasCollision, hasLocation)) {
+                collectibles.push_back(id);
+            }
+
+            if (hasCollision && hasLocation && hasMovement &&
                 !entities.template GetComponent<CollisionComponent>(id).staticEntity) {
-                if (entities.template HasComponent<InputComponent>(id)) {
+                if (hasInput) {
                     players.push_back(id);
-                } else {
+                } else if (hasCollectible) {
                     stars.push_back(id);
                 }
             }
@@ -268,7 +277,6 @@ public:
         float shakeX = 0.0f;
         float shakeY = 0.0f;
         bool shouldShake = false;
-        std::vector<Point2D> dustSpots;
 
         for (const Entity& entity : entities) {
             const EntityID id = entity.GetID();
@@ -376,12 +384,12 @@ public:
                 engine->GetSoundManager().GetSound("land").play();
                 shakeY += ShakeMagnitude(impactVelocity.y);
                 shouldShake = true;
-
-                // dust starts at the feet
-                Rect playerBox = WorldBox(collision, location);
-                float feetX = playerBox.topLeft.x + playerBox.width / 2.0f;
-                float feetY = playerBox.topLeft.y + playerBox.height;
-                dustSpots.push_back(Point2D(feetX, feetY));
+                if (mParticleSprites.configured) {
+                    particleRequests.push_back(ParticleSystemDetail::MakeRequest(
+                        ParticleSystemDetail::FeetPosition(location, collision), 5,
+                        mParticleSprites.dust, -ParticleSystemDetail::kPi / 2.0f,
+                        ParticleSystemDetail::kPi / 2.0f, 2.0f, 18));
+                }
             }
 
             if (isPlayer &&
@@ -405,16 +413,16 @@ public:
             const LocationComponent& playerLocation =
                 entities.template GetComponent<LocationComponent>(playerID);
             const Rect playerBox = WorldBox(playerCollision, playerLocation);
-            for (const EntityID starID : stars) {
-                if (!entities.IsEntityIDValid(starID) ||
-                    std::find(toRemove.begin(), toRemove.end(), starID) != toRemove.end()) {
+            for (const EntityID collectibleID : collectibles) {
+                if (!entities.IsEntityIDValid(collectibleID) ||
+                    std::find(toRemove.begin(), toRemove.end(), collectibleID) != toRemove.end()) {
                     continue;
                 }
 
                 const CollisionComponent& starCollision =
-                    entities.template GetComponent<CollisionComponent>(starID);
+                    entities.template GetComponent<CollisionComponent>(collectibleID);
                 const LocationComponent& starLocation =
-                    entities.template GetComponent<LocationComponent>(starID);
+                    entities.template GetComponent<LocationComponent>(collectibleID);
                 if (!Overlaps(playerBox, WorldBox(starCollision, starLocation))) {
                     continue;
                 }
@@ -423,9 +431,20 @@ public:
                     throw std::logic_error("cannot collect a star without a ScoreComponent");
                 }
                 auto& starSound = engine->GetSoundManager().GetSound("star");
-                toRemove.push_back(starID);
-                entities.template GetComponent<ScoreComponent>(*scoreEntity).score++;
+                const CollectibleComponent& collectible =
+                    entities.template GetComponent<CollectibleComponent>(collectibleID);
+                toRemove.push_back(collectibleID);
+                entities.template GetComponent<ScoreComponent>(*scoreEntity).score +=
+                    collectible.points;
                 starSound.play();
+                if (mParticleSprites.configured) {
+                    const Rect box = WorldBox(starCollision, starLocation);
+                    particleRequests.push_back(ParticleSystemDetail::MakeRequest(
+                        Point2D(box.topLeft.x + box.width / 2.0f,
+                                box.topLeft.y + box.height / 2.0f),
+                        10, mParticleSprites.starBurst, -ParticleSystemDetail::kPi / 2.0f,
+                        ParticleSystemDetail::kPi * 2.0f, 2.5f, 20));
+                }
             }
         }
 
@@ -448,11 +467,7 @@ public:
             }
         }
 
-        // add dust after looping entities
-        for (const Point2D& spot : dustSpots) {
-            EmitParticles(entities, spot, kLandingDustCount, mDustSprite, kLandingDustSpeed,
-                          kLandingDustLifetime);
-        }
+        EmitParticleRequests(entities, particleRequests);
 
         return kContinue;
     }

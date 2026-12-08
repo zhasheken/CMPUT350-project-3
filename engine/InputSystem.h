@@ -1,6 +1,8 @@
 #pragma once
 
 #include <algorithm>
+#include <utility>
+#include <vector>
 
 #include "CollisionComponent.h"
 #include "Entity.h"
@@ -8,12 +10,13 @@
 #include "InputComponent.h"
 #include "Keyboard.h"
 #include "MovementComponent.h"
+#include "ParticleSystem.h"
 #include "SoundManager.h"
 #include "SystemManager.h"
 
 namespace ECSEngine {
 
-// AI-assisted control implementation for issue #22; see ABOUT.TXT.
+// AI-assisted control and jump/dash particle events for issues #18/#22; see ABOUT.TXT.
 inline constexpr float kMaxRunVelocity = 7.0f;
 inline constexpr float kDashVelocity = 40.0f;
 inline constexpr float kJumpVelocity = 18.0f;
@@ -71,7 +74,13 @@ inline int DashDirection(const InputComponent& input, const MovementComponent& m
 
 template <typename... Components>
 class InputSystem : public System<Components...> {
+private:
+    ParticleSprites mParticleSprites;
+
 public:
+    explicit InputSystem(ParticleSprites particleSprites = {})
+        : mParticleSprites(std::move(particleSprites)) {}
+
     // Returns this system's stable name.
     const std::string& GetName() const override {
         static std::string name("InputSystem");
@@ -83,6 +92,7 @@ public:
         using namespace InputSystemDetail;
 
         EntityManager<Components...>& entities = scene->GetEntityManager();
+        std::vector<ParticleRequest> particleRequests;
         for (const Entity& entity : entities) {
             const EntityID id = entity.GetID();
             if (!entities.IsEntityIDValid(id) ||
@@ -133,27 +143,49 @@ public:
                 movement.velocity.y = 0.0f;
             }
 
+            bool jumped = false;
             if (WasPressed(input, Key::Z) && collision != nullptr) {
                 if (collision->onGround) {
                     movement.velocity.y = -kJumpVelocity;
                     engine->GetSoundManager().GetSound("jump").play();
+                    jumped = true;
                 } else if (input.wallCoyote > 0) {
                     // push away from the wall
                     movement.velocity.y = -kJumpVelocity;
                     movement.velocity.x = static_cast<float>(-input.wallSide) * kMaxRunVelocity;
                     input.wallCoyote = 0;
                     engine->GetSoundManager().GetSound("jump").play();
+                    jumped = true;
                 }
             }
 
+            if (jumped && mParticleSprites.configured && collision != nullptr &&
+                entities.template HasComponent<LocationComponent>(id)) {
+                const Point2D feet = ParticleSystemDetail::FeetPosition(
+                    entities.template GetComponent<LocationComponent>(id), *collision);
+                particleRequests.push_back(ParticleSystemDetail::MakeRequest(
+                    feet, 5, mParticleSprites.dust,
+                    -ParticleSystemDetail::kPi / 2.0f,
+                    ParticleSystemDetail::kPi / 2.0f, 2.0f, 18));
+            }
+
             if (WasPressed(input, Key::C) && input.lastDash == 0) {
-                movement.velocity.x =
-                    static_cast<float>(DashDirection(input, movement)) * kDashVelocity;
+                const int dashDirection = DashDirection(input, movement);
+                movement.velocity.x = static_cast<float>(dashDirection) * kDashVelocity;
                 input.lastDash = kDashInterval;
 
                 // stop falling when dashing
                 if (movement.velocity.y > 0.0f) {
                     movement.velocity.y = 0.0f;
+                }
+                if (mParticleSprites.configured && collision != nullptr &&
+                    entities.template HasComponent<LocationComponent>(id)) {
+                    const Point2D feet = ParticleSystemDetail::FeetPosition(
+                        entities.template GetComponent<LocationComponent>(id), *collision);
+                    const float backwardAngle =
+                        dashDirection > 0 ? ParticleSystemDetail::kPi : 0.0f;
+                    particleRequests.push_back(ParticleSystemDetail::MakeRequest(
+                        feet, 8, mParticleSprites.spark, backwardAngle, 1.0f, 3.0f, 14));
                 }
             }
 
@@ -165,6 +197,8 @@ public:
             }
             input.wallSliding = isWallSliding;
         }
+
+        EmitParticleRequests(entities, particleRequests);
 
         return kContinue;
     }

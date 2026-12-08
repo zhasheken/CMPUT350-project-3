@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "CollisionComponent.h"
+#include "CollectibleComponent.h"
 #include "Entity.h"
 #include "EntityManager.h"
 #include "GravityComponent.h"
@@ -19,6 +20,7 @@
 
 namespace ECSEngine {
 
+// AI-assisted collectible tagging and sprite-layer propagation for issues #10/#17; see ABOUT.TXT.
 namespace SpawnSystemDetail {
 
 inline constexpr const char* kStarSpawnType = "star";
@@ -30,7 +32,6 @@ struct SpawnRequest {
     EntityID spawnerID;
     SpriteID textureID;
     sf::Shader* shader{};
-    // sprite layer for the star
     int layer{};
 };
 
@@ -93,9 +94,10 @@ bool SpawnStar(EntityManager<Components...>& entities, const SpawnRequest& reque
     sprite.textureID = request.textureID;
     sprite.bounds = Rect{Point2D(0.0f, 0.0f), starWidth, starHeight};
     sprite.worldSpace = true;
-    sprite.shader = request.shader;
     sprite.layer = request.layer;
+    sprite.shader = request.shader;
     entities.AddComponent(starID, sprite);
+    entities.AddComponent(starID, CollectibleComponent{});
 
     // stars fall and bounce
     GravityComponent gravity(Point2D(0.0f, kStarGravity));
