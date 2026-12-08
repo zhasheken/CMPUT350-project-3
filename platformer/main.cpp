@@ -253,7 +253,7 @@ float LoadMap(EngineView& engine, Scene& scene, const std::string& resourcePath,
             char symbol = line[column];
 
             // skip characters without sprites
-            if (spriteIDs.count(symbol) == 0) {
+            if (spriteIDs.count(symbol) == 0 && symbol != 'E') {
                 continue;
             }
 
@@ -566,17 +566,12 @@ std::shared_ptr<Scene> MakeLevelScene(EngineView& engine, int levelNumber, int g
     LoadMap(engine, scene, gResourcePath, "sky-mid.map", -1);
     LoadMap(engine, scene, gResourcePath, "sky-near.map", 0);
     const std::string levelMap = "level" + std::to_string(levelNumber) + ".map";
-<<<<<<< HEAD
-    const float levelWidth = LoadMap(engine, scene, gResourcePath, levelMap, 1);
+    const float levelWidth =
+        LoadMap(engine, scene, gResourcePath, levelMap, 1, &enemySprites);
 
     // stop climbing over the walls
     // player cannot go above row 3
     AddCeiling(scene, 3, levelWidth);
-=======
-    const float levelWidth =
-        LoadMap(engine, scene, gResourcePath, levelMap, 1, &enemySprites);
-    AddCeiling(scene, levelWidth);
->>>>>>> 011cb5f (feat: implement 15 16 18)
 
     const ECSEngine::EntityID player = SetupPlayer(engine, scene);
     CreateScoreDisplay(engine, scene);
