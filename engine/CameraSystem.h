@@ -169,7 +169,7 @@ public:
                     entities.template GetComponent<RespawnComponent>(targetID);
                 if (respawn.justRespawned) {
                     camera.position = camera.startPosition;
-                    camera.lookAhead = 0.0f;
+                    camera.lookAhead = kLookAheadDistance;
                     respawn.justRespawned = false;
                 }
             }

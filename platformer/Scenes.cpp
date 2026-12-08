@@ -54,8 +54,8 @@ std::shared_ptr<Scene> MakePauseScene(ECSEngine::EngineView<COMPONENTS>& engine)
 
     ECSEngine::TextComponent text;
     text.text = "PAUSED";
-    text.fontName = "future";
-    text.size = 72;
+    text.fontName = "pixel";
+    text.size = 144;
     text.color = sf::Color::Black;
     entities.AddComponent(title, text);
 
@@ -80,7 +80,7 @@ void AddMenuText(Scene& scene, const std::string& words, float yFromCenter, unsi
 
     ECSEngine::TextComponent text;
     text.text = words;
-    text.fontName = "future";
+    text.fontName = "pixel";
     text.size = size;
     text.color = sf::Color::Black;
     entities.AddComponent(line, text);
@@ -89,8 +89,8 @@ void AddMenuText(Scene& scene, const std::string& words, float yFromCenter, unsi
 std::shared_ptr<Scene> MakeMenuScene(EngineView& engine) {
     const float kBoxWidth = 576.0f;
     const float kBoxHeight = 384.0f;
-    const unsigned int kTitleSize = 56;
-    const unsigned int kTextSize = 20;
+    const unsigned int kTitleSize = 112;
+    const unsigned int kTextSize = 40;
 
     std::shared_ptr<Scene> menu = engine.MakeScene();
     ECSEngine::EntityManager<COMPONENTS>& entities = menu->GetEntityManager();

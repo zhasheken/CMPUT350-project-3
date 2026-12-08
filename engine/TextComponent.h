@@ -13,6 +13,7 @@ struct TextComponent {
     std::string fontName;
     unsigned int size = 32;
     sf::Color color = sf::Color::White;
+    bool inWorld = false;  // moves with the camera when true
 };
 
 }  // namespace ECSEngine
