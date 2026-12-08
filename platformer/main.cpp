@@ -521,7 +521,7 @@ int StarsNeeded(int levelNumber) {
         return 8;
     }
     if (levelNumber == 3) {
-        return 10;
+        return 15;
     }
 
     // blank levels have no stars yet
@@ -566,7 +566,12 @@ std::shared_ptr<Scene> MakeLevelScene(EngineView& engine, int levelNumber, int g
 
     // stop climbing over the walls
     // player cannot go above row 3
-    AddCeiling(scene, 3, levelWidth);
+    // level 3 reaches higher up
+    int ceilingRow = 3;
+    if (levelNumber == 3) {
+        ceilingRow = -6;
+    }
+    AddCeiling(scene, ceilingRow, levelWidth);
 
     const ECSEngine::EntityID player = SetupPlayer(engine, scene);
     CreateScoreDisplay(engine, scene);
