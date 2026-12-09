@@ -116,7 +116,7 @@ public:
             movement.velocity.x = enemy.speed * static_cast<float>(enemy.direction);
             if (entities.template HasComponent<SpriteComponent>(id)) {
                 entities.template GetComponent<SpriteComponent>(id).flipX =
-                    enemy.direction < 0;
+                    enemy.direction > 0;
             }
         }
 

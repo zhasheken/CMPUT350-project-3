@@ -121,10 +121,10 @@ ECSEngine::EnemySpriteSet RegisterEnemySprites(EngineView& engine) {
     ECSEngine::SpriteManager& sprites = engine.GetSpriteManager();
     ECSEngine::EnemySpriteSet enemySprites;
     enemySprites.walkFrames = {
-        sprites.RegisterTexture(sheet, ECSEngine::Rect{ECSEngine::Point2D(192, 320), 64, 64}),
-        sprites.RegisterTexture(sheet, ECSEngine::Rect{ECSEngine::Point2D(256, 320), 64, 64})};
+        sprites.RegisterTexture(sheet, ECSEngine::Rect{ECSEngine::Point2D(195, 325), 64, 64}),
+        sprites.RegisterTexture(sheet, ECSEngine::Rect{ECSEngine::Point2D(260, 325), 64, 64})};
     enemySprites.squashedFrame =
-        sprites.RegisterTexture(sheet, ECSEngine::Rect{ECSEngine::Point2D(128, 320), 64, 64});
+        sprites.RegisterTexture(sheet, ECSEngine::Rect{ECSEngine::Point2D(130, 325), 64, 64});
     return enemySprites;
 }
 
@@ -635,6 +635,17 @@ std::shared_ptr<Scene> MakeLevelScene(EngineView& engine, int levelNumber, int g
         AddWorldText(scene, "Z TO JUMP", 19.0f, 11.0f);
         AddWorldText(scene, "HOLD Z TO JUMP HIGHER", 19.0f, 11.5f);
         AddWorldText(scene, "C TO DASH", 46.0f, 13.0f);
+    }
+
+    // stomp tip in level 2
+    if (levelNumber == 2) {
+        AddWorldText(scene, "STOMPING AN ENEMY", 20.0f, 10.5f);
+        AddWorldText(scene, "GIVES YOU 1", 19.7f, 11.0f);
+        ECSEngine::Rect starSource{ECSEngine::Point2D(195, 455), 64, 64};
+        ECSEngine::SpriteID starSprite = engine.GetSpriteManager().RegisterTexture(
+            gResourcePath + "spritesheet-tiles-default.png", starSource);
+        ECSEngine::EntityID icon = scene.GetEntityManager().CreateEntity("stompStar");
+        AddWorldLocationAndSprite(scene, icon, 1387.0f, 720.0f, starSprite, 32.0f, 32.0f, 2);
     }
 
     ECSEngine::SystemManager<COMPONENTS>& systems = scene.GetSystemManager();
