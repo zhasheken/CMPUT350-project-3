@@ -217,6 +217,9 @@ public:
             // last level returns to the menu
             if (mLevelNumber < kLastLevel) {
                 engine->AddScene(MakeLevelScene(*engine, mLevelNumber + 1, newTotal));
+            } else {
+                // end screen before the menu
+                engine->AddScene(MakeEndScene(*engine, newTotal));
             }
             leaveLevel = true;
             break;

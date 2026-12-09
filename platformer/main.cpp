@@ -316,7 +316,7 @@ ECSEngine::EntityID SetupPlayer(EngineView& engine, Scene& scene) {
     ECSEngine::SpriteID playerSprite = engine.GetSpriteManager().RegisterTexture(
         gResourcePath + "spritesheet-characters-default.png",
         ECSEngine::Rect{ECSEngine::Point2D(774, 645), 128, 128});
-    AddWorldLocationAndSprite(scene, player, 13 * 64, 10 * 64, playerSprite, 64, 64, 2);
+    AddWorldLocationAndSprite(scene, player, 13 * 64, 14 * 64, playerSprite, 64, 64, 2);
 
     // box around the body only
     ECSEngine::CollisionComponent playerCollision;
@@ -683,7 +683,7 @@ int main(int argc, char* argv[]) {
     std::cout << "Using resource path: " << gResourcePath << "\n";
 
     // Engine test code
-    Engine engine(1024, 768, "Test Engine");
+    Engine engine(1024, 768, "Star Stomper");
 
     // Load sounds
     LoadSounds(engine);

@@ -107,13 +107,12 @@ std::shared_ptr<Scene> MakeMenuScene(EngineView& engine) {
     AddMenuBox(engine, *menu, kBoxWidth, kBoxHeight);
 
     // title and controls, top to bottom
-    AddMenuText(*menu, "PLATFORMER", -120.0f, kTitleSize);
-    AddMenuText(*menu, "ARROWS TO MOVE", -45.0f, kTextSize);
-    AddMenuText(*menu, "Z TO JUMP", -12.0f, kTextSize);
-    AddMenuText(*menu, "C TO DASH", 21.0f, kTextSize);
-    AddMenuText(*menu, "ESC TO PAUSE", 54.0f, kTextSize);
-    AddMenuText(*menu, "PRESS ENTER TO START", 105.0f, kTextSize);
-    AddMenuText(*menu, "ESC TO QUIT", 138.0f, kTextSize);
+    AddMenuText(*menu, "Star Stomper", -104.0f, kTitleSize);
+    AddMenuText(*menu, "ARROWS to move", -29.0f, kTextSize);
+    AddMenuText(*menu, "Z to jump", 4.0f, kTextSize);
+    AddMenuText(*menu, "C to dash", 37.0f, kTextSize);
+    AddMenuText(*menu, "ESC or P to pause", 70.0f, kTextSize);
+    AddMenuText(*menu, "Press ENTER to start", 121.0f, kTextSize);
 
     ECSEngine::SystemManager<COMPONENTS>& systems = menu->GetSystemManager();
     systems.AddSystem(std::make_unique<ECSEngine::EventSystem<COMPONENTS>>());
@@ -121,4 +120,36 @@ std::shared_ptr<Scene> MakeMenuScene(EngineView& engine) {
     systems.AddSystem(std::make_unique<ECSEngine::SpriteSystem<COMPONENTS>>());
     systems.AddSystem(std::make_unique<ECSEngine::TextSystem<COMPONENTS>>());
     return menu;
+}
+
+std::shared_ptr<Scene> MakeEndScene(EngineView& engine, int totalScore) {
+    const float kBoxWidth = 768.0f;
+    const float kBoxHeight = 256.0f;
+    const unsigned int kTextSize = 48;
+
+    std::shared_ptr<Scene> end = engine.MakeScene();
+    ECSEngine::EntityManager<COMPONENTS>& entities = end->GetEntityManager();
+
+    // keyboard input for the end screen
+    ECSEngine::EntityID keys = entities.CreateEntity("endKeys");
+    entities.AddComponent(keys, ECSEngine::InputComponent(keys));
+
+    // same sky as the menu
+    LoadMap(engine, *end, gResourcePath, "sky-far.map", -2);
+    LoadMap(engine, *end, gResourcePath, "sky-mid.map", -1);
+    LoadMap(engine, *end, gResourcePath, "sky-near.map", 0);
+
+    AddMenuBox(engine, *end, kBoxWidth, kBoxHeight);
+
+    // message, score and how to leave
+    AddMenuText(*end, "Congratulations! You have beat Star Stomper!", -64.0f, kTextSize);
+    AddMenuText(*end, "Total score: " + std::to_string(totalScore), 0.0f, kTextSize);
+    AddMenuText(*end, "Press ENTER to return to the main menu", 64.0f, kTextSize);
+
+    ECSEngine::SystemManager<COMPONENTS>& systems = end->GetSystemManager();
+    systems.AddSystem(std::make_unique<ECSEngine::EventSystem<COMPONENTS>>());
+    systems.AddSystem(std::make_unique<MenuSystem>(kInEnd));
+    systems.AddSystem(std::make_unique<ECSEngine::SpriteSystem<COMPONENTS>>());
+    systems.AddSystem(std::make_unique<ECSEngine::TextSystem<COMPONENTS>>());
+    return end;
 }
