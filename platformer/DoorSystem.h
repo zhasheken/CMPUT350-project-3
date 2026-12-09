@@ -16,8 +16,6 @@
 #include "SpriteComponent.h"
 #include "SystemManager.h"
 
-const int kLastLevel = 3;
-
 // AI-assisted door glow and particle effects for issue #17/#18; see ABOUT.TXT.
 class DoorSystem : public ECSEngine::System<COMPONENTS> {
 private:
@@ -26,6 +24,8 @@ private:
     int mGrandTotal;
     ECSEngine::ParticleSprites mParticleSprites;
     sf::Shader* mDoorGlowShader{};
+    Platformer::MedalThresholds mMedalThresholds;
+    std::shared_ptr<Platformer::CampaignProgress> mCampaignProgress;
 
     // stars collected in this level
     int LevelScore(ECSEngine::EntityManager<COMPONENTS>& entities) {
@@ -129,12 +129,16 @@ private:
 
 public:
     DoorSystem(int levelNumber, int starsNeeded, int grandTotal,
-               ECSEngine::ParticleSprites particleSprites, sf::Shader* doorGlowShader)
+               ECSEngine::ParticleSprites particleSprites, sf::Shader* doorGlowShader,
+               Platformer::MedalThresholds medalThresholds,
+               std::shared_ptr<Platformer::CampaignProgress> campaignProgress)
         : mLevelNumber(levelNumber),
           mStarsNeeded(starsNeeded),
           mGrandTotal(grandTotal),
           mParticleSprites(std::move(particleSprites)),
-          mDoorGlowShader(doorGlowShader) {}
+          mDoorGlowShader(doorGlowShader),
+          mMedalThresholds(medalThresholds),
+          mCampaignProgress(std::move(campaignProgress)) {}
 
     // returns this system's name
     const std::string& GetName() const override {
@@ -213,14 +217,12 @@ public:
 
             // add this level's stars to the total
             const int newTotal = mGrandTotal + levelScore;
-
-            // last level returns to the menu
-            if (mLevelNumber < kLastLevel) {
-                engine->AddScene(MakeLevelScene(*engine, mLevelNumber + 1, newTotal));
-            } else {
-                // end screen before the menu
-                engine->AddScene(MakeEndScene(*engine, newTotal));
-            }
+            const std::size_t levelIndex = static_cast<std::size_t>(mLevelNumber - 1);
+            mCampaignProgress->medals[levelIndex] =
+                Platformer::MedalForScore(levelScore, mMedalThresholds);
+            mCampaignProgress->starsCollected[levelIndex] = levelScore;
+            engine->AddScene(MakeMedalSummaryScene(
+                *engine, mLevelNumber, newTotal, mMedalThresholds, mCampaignProgress));
             leaveLevel = true;
             break;
         }

@@ -57,6 +57,12 @@ public:
             // center the text on location
             sf::FloatRect local = text.getLocalBounds();
             text.setOrigin(local.position + local.size / 2.0f);
+
+            // left aligned text starts at location
+            if (textComponent.leftAligned) {
+                text.setOrigin(sf::Vector2f(local.position.x,
+                                            local.position.y + local.size.y / 2.0f));
+            }
             Point2D location = entities.template GetComponent<LocationComponent>(owner).loc;
 
             // world text scrolls with the camera
