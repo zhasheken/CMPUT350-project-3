@@ -14,6 +14,7 @@ struct TextComponent {
     unsigned int size = 32;
     sf::Color color = sf::Color::White;
     bool inWorld = false;  // moves with the camera when true
+    bool leftAligned = false;  // left edge starts at location
 };
 
 }  // namespace ECSEngine

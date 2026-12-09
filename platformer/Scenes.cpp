@@ -192,7 +192,7 @@ std::shared_ptr<Scene> MakeMedalSummaryScene(
     const bool campaignComplete = completedLevel == Platformer::kLevelCount;
     const float titleOffset = campaignComplete ? -205.0f : -160.0f;
     const std::string title =
-        campaignComplete ? "CAMPAIGN COMPLETE"
+        campaignComplete ? "Star Dash"
                          : "LEVEL " + std::to_string(completedLevel) + " COMPLETE";
     AddMenuText(*summary, title, titleOffset, 56);
 
@@ -213,15 +213,16 @@ std::shared_ptr<Scene> MakeMedalSummaryScene(
                     55.0f, 24);
         AddMenuText(*summary, "PRESS ENTER FOR NEXT LEVEL", 160.0f, 32);
     } else {
+        AddMenuText(*summary, "Campaign Complete!", -140.0f, 40);
         for (std::size_t i = 0; i < progress->medals.size(); ++i) {
             const std::string row =
                 "LEVEL " + std::to_string(i + 1) + ": " +
                 std::string(Platformer::MedalName(progress->medals[i])) + "  (" +
                 std::to_string(progress->starsCollected[i]) + " STARS)";
-            AddMenuText(*summary, row, -105.0f + static_cast<float>(i) * 55.0f, 32);
+            AddMenuText(*summary, row, -65.0f + static_cast<float>(i) * 45.0f, 32);
         }
         AddMenuText(*summary, "TOTAL STARS: " + std::to_string(grandTotal), 95.0f, 32);
-        AddMenuText(*summary, "PRESS ENTER FOR MENU", 180.0f, 32);
+        AddMenuText(*summary, "Press ENTER to return to the main menu", 180.0f, 32);
     }
 
     ECSEngine::SystemManager<COMPONENTS>& systems = summary->GetSystemManager();

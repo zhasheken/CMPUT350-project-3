@@ -44,7 +44,7 @@ public:
 
         const int liveTotal = mGrandTotal + levelScore;
         entities.GetComponent<ECSEngine::TextComponent>(mTotalText).text =
-            "TOTAL " + std::to_string(liveTotal);
+            "TOTAL: " + std::to_string(liveTotal);
         return ECSEngine::kContinue;
     }
 };

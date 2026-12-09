@@ -435,8 +435,8 @@ ECSEngine::EntityID CreateDigitDisplay(Scene& scene, float x, float y,
     // screen space ignores the camera
     ECSEngine::SpriteComponent digitDisplaySprite;
     digitDisplaySprite.textureID = startingDigitSprite;
-    digitDisplaySprite.bounds.width = 48;
-    digitDisplaySprite.bounds.height = 48;
+    digitDisplaySprite.bounds.width = 72;
+    digitDisplaySprite.bounds.height = 72;
     digitDisplaySprite.worldSpace = false;
     digitDisplaySprite.layer = 100;
     entities.AddComponent(digitDisplayID, digitDisplaySprite);
@@ -452,7 +452,7 @@ void CreateScoreDisplay(EngineView& engine, Scene& scene) {
 
     // three digits in the top-left
     for (int digitIndex = 0; digitIndex < 3; digitIndex++) {
-        float digitX = 16 + digitIndex * 30;
+        float digitX = 16 + digitIndex * 44;
         score.digitID[digitIndex] = CreateDigitDisplay(scene, digitX, 16, score.digitTextureID[0]);
     }
 
@@ -534,14 +534,15 @@ ECSEngine::EntityID CreateTotalDisplay(Scene& scene, int grandTotal) {
     ECSEngine::EntityManager<COMPONENTS>& entities = scene.GetEntityManager();
     const ECSEngine::EntityID total = entities.CreateEntity("grandTotal");
     ECSEngine::LocationComponent location;
-    location.loc = ECSEngine::Point2D(70.0f, 78.0f);
+    location.loc = ECSEngine::Point2D(33.0f, 130.0f);
     entities.AddComponent(total, location);
 
     ECSEngine::TextComponent text;
-    text.text = "TOTAL " + std::to_string(grandTotal);
+    text.text = "TOTAL: " + std::to_string(grandTotal);
     text.fontName = "pixel";
     text.size = 32;
-    text.color = sf::Color::White;
+    text.color = sf::Color::Black;
+    text.leftAligned = true;
     entities.AddComponent(total, text);
     return total;
 }
@@ -550,14 +551,15 @@ ECSEngine::EntityID CreateMedalDisplay(Scene& scene) {
     ECSEngine::EntityManager<COMPONENTS>& entities = scene.GetEntityManager();
     const ECSEngine::EntityID display = entities.CreateEntity("medalDisplay");
     ECSEngine::LocationComponent location;
-    location.loc = ECSEngine::Point2D(240.0f, 32.0f);
+    location.loc = ECSEngine::Point2D(33.0f, 98.0f);
     entities.AddComponent(display, location);
 
     ECSEngine::TextComponent text;
     text.text = "MEDAL: NONE";
     text.fontName = "pixel";
     text.size = 28;
-    text.color = sf::Color::White;
+    text.color = sf::Color::Black;
+    text.leftAligned = true;
     entities.AddComponent(display, text);
     return display;
 }
