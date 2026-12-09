@@ -96,10 +96,22 @@ private:
     bool mHasCameraStart{};
     std::size_t mDrawCallCount{};
     sf::Clock mClock;
+    std::vector<sf::Shader*> mTimedShaders;
+
+    // true if shader reads the time
+    bool UsesTime(sf::Shader* shader) const {
+        for (size_t i = 0; i < mTimedShaders.size(); i++) {
+            if (mTimedShaders[i] == shader) {
+                return true;
+            }
+        }
+        return false;
+    }
 
 public:
-    explicit SpriteSystem(std::map<int, float> layerParallaxFactors = {})
-        : mLayerParallaxFactors(std::move(layerParallaxFactors)) {}
+    explicit SpriteSystem(std::map<int, float> layerParallaxFactors = {},
+                          std::vector<sf::Shader*> timedShaders = {})
+        : mLayerParallaxFactors(std::move(layerParallaxFactors)), mTimedShaders(timedShaders) {}
 
     // Returns this system's stable name.
     const std::string& GetName() const override {
@@ -190,6 +202,10 @@ public:
                 }
                 if (shader != nullptr) {
                     shader->setUniform("texture", sf::Shader::CurrentTexture);
+                }
+
+                // only some shaders read the time
+                if (shader != nullptr && UsesTime(shader)) {
                     shader->setUniform("time", elapsedTime);
                 }
                 states.shader = shader;

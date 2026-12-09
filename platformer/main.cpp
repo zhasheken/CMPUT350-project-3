@@ -722,8 +722,13 @@ std::shared_ptr<Scene> MakeLevelScene(
     systems.AddSystem(std::make_unique<DoorSystem>(
         levelNumber, StarsNeeded(levelNumber), grandTotal, particleSprites,
         scene.GetShaderManager().GetShader("doorGlow"), medalThresholds, progress));
+
+    // shaders that animate with time
+    std::vector<sf::Shader*> timedShaders;
+    timedShaders.push_back(scene.GetShaderManager().GetShader("pulsingStars"));
+    timedShaders.push_back(scene.GetShaderManager().GetShader("doorGlow"));
     systems.AddSystem(std::make_unique<ECSEngine::SpriteSystem<COMPONENTS>>(
-        std::map<int, float>{{-2, 0.2f}, {-1, 0.5f}, {0, 0.8f}}));
+        std::map<int, float>{{-2, 0.2f}, {-1, 0.5f}, {0, 0.8f}}, timedShaders));
     systems.AddSystem(std::make_unique<ECSEngine::TextSystem<COMPONENTS>>());
     systems.AddSystem(std::make_unique<ECSEngine::DebugDrawSystem<COMPONENTS>>());
     return gameplay;

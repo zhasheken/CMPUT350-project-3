@@ -471,7 +471,11 @@ public:
 +    sprite.worldSpace = false;
 +    entities.AddComponent(box, sprite);
 ...
-
+```
+ 
+---
+ 
+# Gameplay particles
  
 **Prompt (reconstructed):** "Can you help me with the particles for issue #9? I need a component with a lifetime, a system that fades them out and removes them when they expire, and some way to emit a bunch at once."
  
@@ -788,4 +792,38 @@ void TestInputHelpers() { ... }       // acceleration, speed cap, press/release 
 void TestCameraHelpers() { ... }      // soft/hard tracking, shake alternation and expiry
 void TestSpawnStar() { ... }          // star spawn position, gravity, sprite, fixed speed
 ```
+
+---
+
+# Shader time uniform
+
+**Prompt:** "i'm getting an error for uniform "time" not found in shader, can you help me update the sprite system to not require it"
+
+**Associated files:** engine/SpriteSystem.h
+
+**Code provided:**
+
+`engine/SpriteSystem.h`
+
+```diff
+...
++    std::vector<sf::Shader*> mTimedShaders;
++
++    bool UsesTime(sf::Shader* shader) const {
++        for (size_t i = 0; i < mTimedShaders.size(); i++) {
++            if (mTimedShaders[i] == shader) {
++                return true;
++            }
++        }
++        return false;
++    }
+...
++    explicit SpriteSystem(std::map<int, float> layerParallaxFactors = {},
++                          std::vector<sf::Shader*> timedShaders = {})
++        : mLayerParallaxFactors(std::move(layerParallaxFactors)), mTimedShaders(timedShaders) {}
+...
++                }
++
++                if (shader != nullptr && UsesTime(shader)) {
+...
 ```
