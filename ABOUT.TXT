@@ -3,8 +3,9 @@ Project overview
 This is a three level 2D platformer built around the project's C++20 ECS engine and SFML 3.1.
 Scenes are full views with independent entity, system, shader, and camera state. They share the
 engine's render window and engine-level resource managers. Collect stars to unlock a level's
-door and progress through the levels. Entering the last level's exit returns to the title menu;
-there is no separate victory screen.
+door and progress through the levels. Each level awards a bronze, silver, or gold medal based on
+the stars collected. A summary screen follows each level; after the last level, the campaign
+summary shows every level's medal and returns to the title menu.
 
 Gameplay implementation notes
 -----------------------------
@@ -16,17 +17,15 @@ Gameplay implementation notes
 
 Implementation and specification notes
 --------------------------------------
-The game has three kinds of scenes: the main menu, one gameplay scene per
-level, and a pause scene. A level scene is added when a game starts or when
-the player enters a door. The pause scene is drawn over the level, which
-stops moving while paused.
-
-Two shaders are used: pulsing-stars.frag makes stars pulse, and
-door-glow.frag makes a door glow once it is unlocked.
-
-The background has three parallax layers (far, mid and near sky) that scroll
-at 0.2, 0.5 and 0.8 times the camera speed.
-
+- The game has four kinds of scenes: the main menu, one gameplay scene per level, a level summary
+  scene, and a pause scene. Level 1 is added when a game starts; each later level is added from
+  the previous level's summary scene. The pause scene is drawn over the level, which stops moving
+  while paused.
+- Three shaders are used: pulsing-stars.frag makes stars pulse, door-glow.frag makes a door glow
+  once it is unlocked, and dash-cooldown.frag turns the player white after a dash and fades back
+  to normal as the dash recharges.
+- The background has three parallax layers (far, mid and near sky) that scroll at 0.2, 0.5 and 0.8
+  times the camera speed.
 - SpriteManager packs registered source rectangles into one texture atlas and returns stable
   SpriteID indices. Sprites are held in a std::vector as in the assignment API.
   GetSprite returns a reference into that vector, so registering another distinct
@@ -115,11 +114,11 @@ It is simple, and I verified it by checking that spawned stars pulse like placed
 
 Player animation states and dash cooldown shader (AI_Log.md, line 636)
 Reflection: The system picks an animation from the player's state and only switches when the state changes, which avoids flicker and restarting the cycle every frame.
-It also drives flipX from velocity and tints the player with a shader while dash is on cooldown.
+It also drives flipX from velocity. The dash cooldown tint it added was later replaced by dash-cooldown.frag.
 
 Locked door display and door glow shader (AI_Log.md, line 678)
 Reflection: The AI helped with showing stars remaining on a locked door, removing the lock when the score is reached, and applying a glow shader to the door. The digit
-layout code is fiddly (hard coded offsets),
+layout code is fiddly (hard coded offsets).
 
 Scene wiring: particle sprites, enemy sprites, enemy placement (AI_Log.md, line 705)
 Reflection: This was mostly boilerplate for registering sprite rects and building enemy entities in the level scene. It saved time, but sprite rectangles and collision
