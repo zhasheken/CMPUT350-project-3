@@ -19,6 +19,7 @@ public:
     void RegisterFont(const std::string& fontPath, const std::string& fontName);
 
     // returns nullptr if name is missing
+    // Otherwise returns a font owned by this manager; the pointer lasts until manager destruction.
     sf::Font* GetFont(const std::string& fontName);
 
 private:

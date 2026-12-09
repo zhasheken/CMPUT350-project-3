@@ -23,6 +23,7 @@ class SceneView {
 public:
 	virtual ~SceneView() = default;
 
+	// Return managers owned by this scene; references last until scene destruction.
 	virtual EntityManager<Components...> &GetEntityManager() = 0;
 	virtual WindowManager &GetWindowManager() = 0;
 	virtual SystemManager<Components...> &GetSystemManager() = 0;
