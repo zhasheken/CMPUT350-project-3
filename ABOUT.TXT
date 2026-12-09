@@ -1,5 +1,16 @@
-Gameplay implementation notes
------------------------------
+Implementation notes
+--------------------
+
+The game has three kinds of scenes: the main menu, one gameplay scene per
+level, and a pause scene. A level scene is added when a game starts or when
+the player enters a door. The pause scene is drawn over the level, which
+stops moving while paused.
+
+Two shaders are used: pulsing-stars.frag makes stars pulse, and
+door-glow.frag makes a door glow once it is unlocked.
+
+The background has three parallax layers (far, mid and near sky) that scroll
+at 0.2, 0.5 and 0.8 times the camera speed.
 
 Wall jumps use coyote time: a wall jump is still allowed for 6 updates after
 leaving a wall.

@@ -512,8 +512,7 @@ ECSEngine::SpriteID RegisterCharacterFrame(EngineView& engine, float x, float y)
         ECSEngine::Rect{ECSEngine::Point2D(x, y), 128.0f, 128.0f});
 }
 
-std::unique_ptr<PlayerAnimationSystem> MakePlayerAnimationSystem(
-    EngineView& engine, sf::Shader* dashCooldownShader) {
+std::unique_ptr<PlayerAnimationSystem> MakePlayerAnimationSystem(EngineView& engine) {
     std::vector<ECSEngine::SpriteID> idleFrames{
         RegisterCharacterFrame(engine, 774.0f, 645.0f)};
     std::vector<ECSEngine::SpriteID> walkFrames{
@@ -526,9 +525,8 @@ std::unique_ptr<PlayerAnimationSystem> MakePlayerAnimationSystem(
         RegisterCharacterFrame(engine, 258.0f, 774.0f)};
     std::vector<ECSEngine::SpriteID> wallSlideFrames = jumpFrames;
 
-    return std::make_unique<PlayerAnimationSystem>(
-        idleFrames, walkFrames, jumpFrames, fallFrames, dashFrames, wallSlideFrames,
-        dashCooldownShader);
+    return std::make_unique<PlayerAnimationSystem>(idleFrames, walkFrames, jumpFrames, fallFrames,
+                                                   dashFrames, wallSlideFrames);
 }
 
 ECSEngine::EntityID CreateTotalDisplay(Scene& scene, int grandTotal) {
@@ -603,12 +601,8 @@ std::shared_ptr<Scene> MakeLevelScene(EngineView& engine, int levelNumber, int g
     if (sf::Shader::isAvailable()) {
         scene.GetShaderManager().RegisterShader(gResourcePath + "shaders/pulsing-stars.frag",
                                                 "pulsingStars");
-        scene.GetShaderManager().RegisterShader(gResourcePath + "shaders/damage-flash.frag",
-                                                "damageFlash");
         scene.GetShaderManager().RegisterShader(gResourcePath + "shaders/door-glow.frag",
                                                 "doorGlow");
-        scene.GetShaderManager().RegisterShader(gResourcePath + "shaders/dash-cooldown.frag",
-                                                "dashCooldown");
     }
 
     const ECSEngine::ParticleSprites particleSprites = MakeParticleSprites(engine);
@@ -662,8 +656,7 @@ std::shared_ptr<Scene> MakeLevelScene(EngineView& engine, int levelNumber, int g
     systems.AddSystem(std::make_unique<ECSEngine::ScoreSystem<COMPONENTS>>());
     systems.AddSystem(std::make_unique<TotalDisplaySystem>(grandTotal, totalText));
     systems.AddSystem(std::make_unique<ECSEngine::CameraSystem<COMPONENTS>>());
-    systems.AddSystem(MakePlayerAnimationSystem(
-        engine, scene.GetShaderManager().GetShader("dashCooldown")));
+    systems.AddSystem(MakePlayerAnimationSystem(engine));
     systems.AddSystem(std::make_unique<ECSEngine::SpawnSystem<COMPONENTS>>());
     systems.AddSystem(std::make_unique<DoorSystem>(
         levelNumber, StarsNeeded(levelNumber), grandTotal, particleSprites,
@@ -683,7 +676,7 @@ int main(int argc, char* argv[]) {
     std::cout << "Using resource path: " << gResourcePath << "\n";
 
     // Engine test code
-    Engine engine(1024, 768, "Star Stomper");
+    Engine engine(1024, 768, "Star Dash");
 
     // Load sounds
     LoadSounds(engine);

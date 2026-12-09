@@ -107,7 +107,7 @@ std::shared_ptr<Scene> MakeMenuScene(EngineView& engine) {
     AddMenuBox(engine, *menu, kBoxWidth, kBoxHeight);
 
     // title and controls, top to bottom
-    AddMenuText(*menu, "Star Stomper", -104.0f, kTitleSize);
+    AddMenuText(*menu, "Star Dash", -104.0f, kTitleSize);
     AddMenuText(*menu, "ARROWS to move", -29.0f, kTextSize);
     AddMenuText(*menu, "Z to jump", 4.0f, kTextSize);
     AddMenuText(*menu, "C to dash", 37.0f, kTextSize);
@@ -142,7 +142,7 @@ std::shared_ptr<Scene> MakeEndScene(EngineView& engine, int totalScore) {
     AddMenuBox(engine, *end, kBoxWidth, kBoxHeight);
 
     // message, score and how to leave
-    AddMenuText(*end, "Congratulations! You have beat Star Stomper!", -64.0f, kTextSize);
+    AddMenuText(*end, "Congratulations! You have beat Star Dash!", -64.0f, kTextSize);
     AddMenuText(*end, "Total score: " + std::to_string(totalScore), 0.0f, kTextSize);
     AddMenuText(*end, "Press ENTER to return to the main menu", 64.0f, kTextSize);
 

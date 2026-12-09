@@ -2,7 +2,6 @@
 #define PLAYERANIMATIONSYSTEM_H
 
 #include <cmath>
-#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -23,7 +22,6 @@ private:
     std::vector<ECSEngine::SpriteID> mFallFrames;
     std::vector<ECSEngine::SpriteID> mDashFrames;
     std::vector<ECSEngine::SpriteID> mWallSlideFrames;
-    sf::Shader* mDashCooldownShader{};
 
     void SetStateAnimation(ECSEngine::SpriteComponent& sprite,
                            ECSEngine::PlayerAnimationState state) const {
@@ -58,15 +56,13 @@ public:
                           const std::vector<ECSEngine::SpriteID>& jumpFrames,
                           const std::vector<ECSEngine::SpriteID>& fallFrames,
                           const std::vector<ECSEngine::SpriteID>& dashFrames,
-                          const std::vector<ECSEngine::SpriteID>& wallSlideFrames,
-                          sf::Shader* dashCooldownShader)
+                          const std::vector<ECSEngine::SpriteID>& wallSlideFrames)
         : mIdleFrames(idleFrames),
           mWalkFrames(walkFrames),
           mJumpFrames(jumpFrames),
           mFallFrames(fallFrames),
           mDashFrames(dashFrames),
-          mWallSlideFrames(wallSlideFrames),
-          mDashCooldownShader(dashCooldownShader) {}
+          mWallSlideFrames(wallSlideFrames) {}
 
     const std::string& GetName() const override {
         static std::string name("PlayerAnimationSystem");
@@ -116,19 +112,6 @@ public:
                            ECSEngine::PlayerAnimationSystemDetail::kWalkSpeedThreshold) {
                     sprite.flipX = false;
                 }
-            }
-
-            if (input.lastDash > 0 && mDashCooldownShader != nullptr) {
-                const float cooldown =
-                    static_cast<float>(input.lastDash) /
-                    static_cast<float>(ECSEngine::kDashInterval);
-                const auto green = static_cast<std::uint8_t>(255.0f - 120.0f * cooldown);
-                const auto blue = static_cast<std::uint8_t>(255.0f - 170.0f * cooldown);
-                sprite.shader = mDashCooldownShader;
-                sprite.tint = sf::Color(255, green, blue, 255);
-            } else {
-                sprite.shader = nullptr;
-                sprite.tint = sf::Color::White;
             }
         }
         return ECSEngine::kContinue;
