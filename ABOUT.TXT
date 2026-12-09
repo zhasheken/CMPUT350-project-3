@@ -1,0 +1,53 @@
+Gameplay implementation notes
+-----------------------------
+
+Wall jumps use coyote time: a wall jump is still allowed for 6 updates after
+leaving a wall.
+
+When left and right are both held, the most recently pressed arrow wins.
+
+Dashing while falling cancels downward velocity.
+
+Level 3 contains multiple paths; the bottom path into the cave with higher
+difficulty and more stars.
+
+AI assistance disclosure
+------------------------
+
+Reflections on the quality and success of the AI-generated code. The prompts
+and code are in AI_Log.md, at the lines listed with each reflection.
+
+Shader manager (AI_Log.md, line 7)
+Reflection: This was successful and the code is unchanged in the final repo. It follows the same register and get pattern as our other managers, so it was easy to read and use from any scene. It also showed me how to print an error and skip a shader that fails to load instead of crashing the game.
+
+Sprite manager (AI_Log.md, line 47)
+Reflection: I had trouble parsing the steps to write the sprite manager so it was really helpful in organizing my thoughts and understanding how it should work. It helped me understand how sprites get packed row by row into one sprite sheet with padding between them. The error messages for a missing image or a full sheet also made problems easy to spot.
+
+Camera follow (AI_Log.md, line 136)
+Reflection: This was successful because the look-ahead lets the player see what is coming and the vertical zone stops the camera from moving on every small jump. Resetting the camera on respawn also puts it straight back at the start of the level. It still needed retuning later for level 3.
+
+Doors (AI_Log.md, line 231)
+Reflection: This helped me understand how to check the player's collision box against the door and move to the next level, or back to the menu after the last one. The code was short and readable, and it was simple enough that I could add locked doors and the score on top of it without rewriting it.
+
+Pause menu (AI_Log.md, line 321)
+Reflection: This helped me understand how scenes stack, with escape pushing the pause scene on top of the level and escape again popping it so the level continues. Keeping all the menu input in one system with a mode made the code easy to follow and easy to extend later for the main menu.
+
+Pause over frozen level (AI_Log.md, line 395)
+Reflection: This was successful because the engine draws the scene below the pause scene without copying any draw code, so the level stays visible but frozen behind the pause box. It only needed a small flag on the scene and a way to mark draw systems, which kept the engine change clean and reusable for other scenes.
+
+Team contributions
+------------------
+
+The following primary areas are based on the GitHub issues assigned to each
+team member:
+
+Harveer Deol: sprite system with vertex array drawing, parallax layers, and
+per-sprite shaders, collectibles, player animation states, enemies with
+patrol and stomp, gameplay shaders and particles, and levels 2 and 3.
+
+Zhasheken de Guia: scenes and the scene stack, shader manager, sprite manager
+sprite sheet, sprite animation, levels 1 to 3 with locked doors and level
+changes, HUD and score, and the main menu, pause, and end screens.
+
+These are primary contributions, not exclusive ownership. Both team members
+shared responsibility.
