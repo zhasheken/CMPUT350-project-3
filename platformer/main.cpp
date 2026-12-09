@@ -513,7 +513,8 @@ ECSEngine::SpriteID RegisterCharacterFrame(EngineView& engine, float x, float y)
         ECSEngine::Rect{ECSEngine::Point2D(x, y), 128.0f, 128.0f});
 }
 
-std::unique_ptr<PlayerAnimationSystem> MakePlayerAnimationSystem(EngineView& engine) {
+std::unique_ptr<PlayerAnimationSystem> MakePlayerAnimationSystem(EngineView& engine,
+                                                                 sf::Shader* dashCooldownShader) {
     std::vector<ECSEngine::SpriteID> idleFrames{
         RegisterCharacterFrame(engine, 774.0f, 645.0f)};
     std::vector<ECSEngine::SpriteID> walkFrames{
@@ -527,7 +528,7 @@ std::unique_ptr<PlayerAnimationSystem> MakePlayerAnimationSystem(EngineView& eng
     std::vector<ECSEngine::SpriteID> wallSlideFrames = jumpFrames;
 
     return std::make_unique<PlayerAnimationSystem>(idleFrames, walkFrames, jumpFrames, fallFrames,
-                                                   dashFrames, wallSlideFrames);
+                                                   dashFrames, wallSlideFrames, dashCooldownShader);
 }
 
 ECSEngine::EntityID CreateTotalDisplay(Scene& scene, int grandTotal) {
@@ -638,6 +639,8 @@ std::shared_ptr<Scene> MakeLevelScene(
                                                 "pulsingStars");
         scene.GetShaderManager().RegisterShader(gResourcePath + "shaders/door-glow.frag",
                                                 "doorGlow");
+        scene.GetShaderManager().RegisterShader(gResourcePath + "shaders/dash-cooldown.frag",
+                                                "dashCooldown");
     }
 
     const ECSEngine::ParticleSprites particleSprites = MakeParticleSprites(engine);
@@ -713,7 +716,8 @@ std::shared_ptr<Scene> MakeLevelScene(
     systems.AddSystem(
         std::make_unique<MedalDisplaySystem>(medalText, medalThresholds));
     systems.AddSystem(std::make_unique<ECSEngine::CameraSystem<COMPONENTS>>());
-    systems.AddSystem(MakePlayerAnimationSystem(engine));
+    systems.AddSystem(MakePlayerAnimationSystem(
+        engine, scene.GetShaderManager().GetShader("dashCooldown")));
     systems.AddSystem(std::make_unique<ECSEngine::SpawnSystem<COMPONENTS>>());
     systems.AddSystem(std::make_unique<DoorSystem>(
         levelNumber, StarsNeeded(levelNumber), grandTotal, particleSprites,

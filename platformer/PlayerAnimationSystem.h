@@ -22,6 +22,7 @@ private:
     std::vector<ECSEngine::SpriteID> mFallFrames;
     std::vector<ECSEngine::SpriteID> mDashFrames;
     std::vector<ECSEngine::SpriteID> mWallSlideFrames;
+    sf::Shader* mDashCooldownShader;
 
     void SetStateAnimation(ECSEngine::SpriteComponent& sprite,
                            ECSEngine::PlayerAnimationState state) const {
@@ -56,13 +57,15 @@ public:
                           const std::vector<ECSEngine::SpriteID>& jumpFrames,
                           const std::vector<ECSEngine::SpriteID>& fallFrames,
                           const std::vector<ECSEngine::SpriteID>& dashFrames,
-                          const std::vector<ECSEngine::SpriteID>& wallSlideFrames)
+                          const std::vector<ECSEngine::SpriteID>& wallSlideFrames,
+                          sf::Shader* dashCooldownShader)
         : mIdleFrames(idleFrames),
           mWalkFrames(walkFrames),
           mJumpFrames(jumpFrames),
           mFallFrames(fallFrames),
           mDashFrames(dashFrames),
-          mWallSlideFrames(wallSlideFrames) {}
+          mWallSlideFrames(wallSlideFrames),
+          mDashCooldownShader(dashCooldownShader) {}
 
     const std::string& GetName() const override {
         static std::string name("PlayerAnimationSystem");
@@ -112,6 +115,18 @@ public:
                            ECSEngine::PlayerAnimationSystemDetail::kWalkSpeedThreshold) {
                     sprite.flipX = false;
                 }
+            }
+
+            // white fades as dash comes back
+            if (input.lastDash > 0) {
+                sprite.shader = mDashCooldownShader;
+                if (mDashCooldownShader != nullptr) {
+                    const float fade = static_cast<float>(input.lastDash) /
+                                       static_cast<float>(ECSEngine::kDashInterval);
+                    mDashCooldownShader->setUniform("fade", fade);
+                }
+            } else {
+                sprite.shader = nullptr;
             }
         }
         return ECSEngine::kContinue;
