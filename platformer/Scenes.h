@@ -15,6 +15,7 @@
 #include "EnemySystem.h"
 #include "GravityComponent.h"
 #include "InputComponent.h"
+#include "LevelMedal.h"
 #include "LocationComponent.h"
 #include "MovementComponent.h"
 #include "ParticleComponent.h"
@@ -45,10 +46,14 @@ extern std::string gResourcePath;
 std::shared_ptr<Scene> MakePauseScene(ECSEngine::EngineView<COMPONENTS>& engine);
 
 std::shared_ptr<Scene> MakeMenuScene(EngineView& engine);
-std::shared_ptr<Scene> MakeLevelScene(EngineView& engine, int levelNumber, int grandTotal);
-
-// shown after beating the last level
-std::shared_ptr<Scene> MakeEndScene(EngineView& engine, int totalScore);
+std::shared_ptr<Scene> MakeLevelScene(
+    EngineView& engine, int levelNumber, int grandTotal,
+    std::shared_ptr<Platformer::CampaignProgress> progress = {});
+// Creates the exit summary and continues to the next level or title menu.
+std::shared_ptr<Scene> MakeMedalSummaryScene(
+    EngineView& engine, int completedLevel, int grandTotal,
+    const Platformer::MedalThresholds& thresholds,
+    const std::shared_ptr<Platformer::CampaignProgress>& progress);
 float LoadMap(EngineView& engine, Scene& scene, const std::string& resourcePath,
               const std::string& mapFile, int layer,
               const ECSEngine::EnemySpriteSet* enemySprites = nullptr);

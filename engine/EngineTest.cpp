@@ -31,6 +31,7 @@
 #include "SpriteManager.h"
 #include "SpriteSystem.h"
 #include <SFML/Graphics/Image.hpp>
+#include "../platformer/LevelMedal.h"
 
 using namespace ECSEngine;
 
@@ -592,6 +593,22 @@ void TestShaderFallback() {
           "unavailable shaders fall back to a plain sprite batch");
 }
 
+void TestLevelMedals() {
+    const Platformer::MedalThresholds thresholds{4, 8, 14};
+    Check(Platformer::MedalForScore(3, thresholds) == Platformer::LevelMedal::none,
+          "score below the pass requirement earns no medal");
+    Check(Platformer::MedalForScore(4, thresholds) == Platformer::LevelMedal::bronze,
+          "reaching the pass requirement earns bronze");
+    Check(Platformer::MedalForScore(8, thresholds) == Platformer::LevelMedal::silver,
+          "collecting all fixed stars earns silver");
+    Check(Platformer::MedalForScore(14, thresholds) == Platformer::LevelMedal::gold,
+          "collecting all fixed and enemy-drop stars earns gold");
+
+    const Platformer::MedalThresholds noEnemyThresholds{4, 6, 6};
+    Check(Platformer::MedalForScore(6, noEnemyThresholds) == Platformer::LevelMedal::gold,
+          "gold takes priority when a level has no enemy drops");
+}
+
 int main() {
     TestCreateAndRemove();
     TestIteration();
@@ -611,6 +628,7 @@ int main() {
     TestSpriteQuad();
     TestParallaxOffset();
     TestShaderFallback();
+    TestLevelMedals();
 
     if (gFailures > 0) {
         std::cout << gFailures << " EntityManager test(s) failed\n";

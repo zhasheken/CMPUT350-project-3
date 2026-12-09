@@ -2,11 +2,68 @@
 
 #include <memory>
 #include <string>
+#include <utility>
 
 #include "EventSystem.h"
 #include "MenuSystem.h"
 #include "SpriteSystem.h"
 #include "TextSystem.h"
+
+namespace {
+
+void AddMenuBackground(EngineView& engine, Scene& scene) {
+    LoadMap(engine, scene, gResourcePath, "sky-far.map", -2);
+    LoadMap(engine, scene, gResourcePath, "sky-mid.map", -1);
+    LoadMap(engine, scene, gResourcePath, "sky-near.map", 0);
+}
+
+class CampaignSummarySystem : public ECSEngine::System<COMPONENTS> {
+private:
+    int mCompletedLevel;
+    int mGrandTotal;
+    std::shared_ptr<Platformer::CampaignProgress> mProgress;
+
+    bool Pressed(Scene* scene, unsigned int key) {
+        ECSEngine::ComponentStorage<ECSEngine::InputComponent>& inputs =
+            scene->GetEntityManager().GetComponentStorage<ECSEngine::InputComponent>();
+        for (size_t i = 0; i < inputs.Size(); ++i) {
+            if (!inputs.IsValid(i)) {
+                continue;
+            }
+            ECSEngine::InputComponent& input = inputs.Get(i);
+            if (input.keydown[key] && !input.lastKeydown[key]) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+public:
+    CampaignSummarySystem(int completedLevel, int grandTotal,
+                          std::shared_ptr<Platformer::CampaignProgress> progress)
+        : mCompletedLevel(completedLevel),
+          mGrandTotal(grandTotal),
+          mProgress(std::move(progress)) {}
+
+    const std::string& GetName() const override {
+        static std::string name("CampaignSummarySystem");
+        return name;
+    }
+
+    ECSEngine::tSystemReturn Run(ECSEngine::EngineView<COMPONENTS>* engine,
+                                 Scene* scene) override {
+        if (!Pressed(scene, ECSEngine::Key::Enter)) {
+            return ECSEngine::kContinue;
+        }
+        if (mCompletedLevel < Platformer::kLevelCount) {
+            engine->AddScene(
+                MakeLevelScene(*engine, mCompletedLevel + 1, mGrandTotal, mProgress));
+        }
+        return ECSEngine::kExit;
+    }
+};
+
+}  // namespace
 
 void AddMenuBox(EngineView& engine, Scene& scene, float width, float height) {
     ECSEngine::EntityManager<COMPONENTS>& entities = scene.GetEntityManager();
@@ -99,10 +156,7 @@ std::shared_ptr<Scene> MakeMenuScene(EngineView& engine) {
     ECSEngine::EntityID keys = entities.CreateEntity("menuKeys");
     entities.AddComponent(keys, ECSEngine::InputComponent(keys));
 
-    // same sky as the level
-    LoadMap(engine, *menu, gResourcePath, "sky-far.map", -2);
-    LoadMap(engine, *menu, gResourcePath, "sky-mid.map", -1);
-    LoadMap(engine, *menu, gResourcePath, "sky-near.map", 0);
+    AddMenuBackground(engine, *menu);
 
     AddMenuBox(engine, *menu, kBoxWidth, kBoxHeight);
 
@@ -122,34 +176,59 @@ std::shared_ptr<Scene> MakeMenuScene(EngineView& engine) {
     return menu;
 }
 
-std::shared_ptr<Scene> MakeEndScene(EngineView& engine, int totalScore) {
-    const float kBoxWidth = 768.0f;
-    const float kBoxHeight = 256.0f;
-    const unsigned int kTextSize = 48;
+std::shared_ptr<Scene> MakeMedalSummaryScene(
+    EngineView& engine, int completedLevel, int grandTotal,
+    const Platformer::MedalThresholds& thresholds,
+    const std::shared_ptr<Platformer::CampaignProgress>& progress) {
+    std::shared_ptr<Scene> summary = engine.MakeScene();
+    ECSEngine::EntityManager<COMPONENTS>& entities = summary->GetEntityManager();
 
-    std::shared_ptr<Scene> end = engine.MakeScene();
-    ECSEngine::EntityManager<COMPONENTS>& entities = end->GetEntityManager();
-
-    // keyboard input for the end screen
-    ECSEngine::EntityID keys = entities.CreateEntity("endKeys");
+    const ECSEngine::EntityID keys = entities.CreateEntity("summaryKeys");
     entities.AddComponent(keys, ECSEngine::InputComponent(keys));
 
-    // same sky as the menu
-    LoadMap(engine, *end, gResourcePath, "sky-far.map", -2);
-    LoadMap(engine, *end, gResourcePath, "sky-mid.map", -1);
-    LoadMap(engine, *end, gResourcePath, "sky-near.map", 0);
+    AddMenuBackground(engine, *summary);
+    AddMenuBox(engine, *summary, 760.0f, 560.0f);
 
-    AddMenuBox(engine, *end, kBoxWidth, kBoxHeight);
+    const bool campaignComplete = completedLevel == Platformer::kLevelCount;
+    const float titleOffset = campaignComplete ? -205.0f : -160.0f;
+    const std::string title =
+        campaignComplete ? "CAMPAIGN COMPLETE"
+                         : "LEVEL " + std::to_string(completedLevel) + " COMPLETE";
+    AddMenuText(*summary, title, titleOffset, 56);
 
-    // message, score and how to leave
-    AddMenuText(*end, "Congratulations! You have beat Star Dash!", -64.0f, kTextSize);
-    AddMenuText(*end, "Total score: " + std::to_string(totalScore), 0.0f, kTextSize);
-    AddMenuText(*end, "Press ENTER to return to the main menu", 64.0f, kTextSize);
+    if (completedLevel < Platformer::kLevelCount) {
+        const std::size_t levelIndex = static_cast<std::size_t>(completedLevel - 1);
+        AddMenuText(*summary,
+                    "MEDAL: " +
+                        std::string(Platformer::MedalName(progress->medals[levelIndex])),
+                    -65.0f, 48);
+        AddMenuText(*summary,
+                    "STARS: " + std::to_string(progress->starsCollected[levelIndex]) + " / " +
+                        std::to_string(thresholds.gold),
+                    -5.0f, 36);
+        AddMenuText(*summary,
+                    "BRONZE " + std::to_string(thresholds.bronze) + "  SILVER " +
+                        std::to_string(thresholds.silver) + "  GOLD " +
+                        std::to_string(thresholds.gold),
+                    55.0f, 24);
+        AddMenuText(*summary, "PRESS ENTER FOR NEXT LEVEL", 160.0f, 32);
+    } else {
+        for (std::size_t i = 0; i < progress->medals.size(); ++i) {
+            const std::string row =
+                "LEVEL " + std::to_string(i + 1) + ": " +
+                std::string(Platformer::MedalName(progress->medals[i])) + "  (" +
+                std::to_string(progress->starsCollected[i]) + " STARS)";
+            AddMenuText(*summary, row, -105.0f + static_cast<float>(i) * 55.0f, 32);
+        }
+        AddMenuText(*summary, "TOTAL STARS: " + std::to_string(grandTotal), 95.0f, 32);
+        AddMenuText(*summary, "PRESS ENTER FOR MENU", 180.0f, 32);
+    }
 
-    ECSEngine::SystemManager<COMPONENTS>& systems = end->GetSystemManager();
+    ECSEngine::SystemManager<COMPONENTS>& systems = summary->GetSystemManager();
     systems.AddSystem(std::make_unique<ECSEngine::EventSystem<COMPONENTS>>());
-    systems.AddSystem(std::make_unique<MenuSystem>(kInEnd));
+    systems.AddSystem(std::make_unique<CampaignSummarySystem>(
+        completedLevel, grandTotal, progress));
     systems.AddSystem(std::make_unique<ECSEngine::SpriteSystem<COMPONENTS>>());
     systems.AddSystem(std::make_unique<ECSEngine::TextSystem<COMPONENTS>>());
-    return end;
+    return summary;
 }

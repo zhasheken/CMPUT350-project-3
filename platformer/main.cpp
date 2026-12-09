@@ -26,6 +26,7 @@
 #include "InputComponent.h"
 #include "InputSystem.h"
 #include "LocationComponent.h"
+#include "MedalDisplaySystem.h"
 #include "MenuSystem.h"
 #include "MovementComponent.h"
 #include "MovementSystem.h"
@@ -545,6 +546,22 @@ ECSEngine::EntityID CreateTotalDisplay(Scene& scene, int grandTotal) {
     return total;
 }
 
+ECSEngine::EntityID CreateMedalDisplay(Scene& scene) {
+    ECSEngine::EntityManager<COMPONENTS>& entities = scene.GetEntityManager();
+    const ECSEngine::EntityID display = entities.CreateEntity("medalDisplay");
+    ECSEngine::LocationComponent location;
+    location.loc = ECSEngine::Point2D(240.0f, 32.0f);
+    entities.AddComponent(display, location);
+
+    ECSEngine::TextComponent text;
+    text.text = "MEDAL: NONE";
+    text.fontName = "pixel";
+    text.size = 28;
+    text.color = sf::Color::White;
+    entities.AddComponent(display, text);
+    return display;
+}
+
 // text placed in the level
 void AddWorldText(Scene& scene, const std::string& words, float column, float row) {
     ECSEngine::EntityManager<COMPONENTS>& entities = scene.GetEntityManager();
@@ -567,10 +584,10 @@ void AddWorldText(Scene& scene, const std::string& words, float column, float ro
 // stars that open each level's door
 int StarsNeeded(int levelNumber) {
     if (levelNumber == 1) {
-        return 6;
+        return 4;
     }
     if (levelNumber == 2) {
-        return 8;
+        return 6;
     }
     if (levelNumber == 3) {
         return 15;
@@ -578,6 +595,17 @@ int StarsNeeded(int levelNumber) {
 
     // blank levels have no stars yet
     return 0;
+}
+
+template <typename Component>
+int CountValidComponents(ECSEngine::ComponentStorage<Component>& components) {
+    int count = 0;
+    for (size_t i = 0; i < components.Size(); ++i) {
+        if (components.IsValid(i)) {
+            ++count;
+        }
+    }
+    return count;
 }
 
 // level name and stars to pass
@@ -595,7 +623,12 @@ void AddLevelBanner(EngineView& engine, Scene& scene, int levelNumber) {
     AddWorldText(scene, "TO PASS", 13.5f, 11.5f);
 }
 
-std::shared_ptr<Scene> MakeLevelScene(EngineView& engine, int levelNumber, int grandTotal) {
+std::shared_ptr<Scene> MakeLevelScene(
+    EngineView& engine, int levelNumber, int grandTotal,
+    std::shared_ptr<Platformer::CampaignProgress> progress) {
+    if (!progress) {
+        progress = std::make_shared<Platformer::CampaignProgress>();
+    }
     std::shared_ptr<Scene> gameplay = engine.MakeScene();
     Scene& scene = *gameplay;
     if (sf::Shader::isAvailable()) {
@@ -613,6 +646,14 @@ std::shared_ptr<Scene> MakeLevelScene(EngineView& engine, int levelNumber, int g
     const std::string levelMap = "level" + std::to_string(levelNumber) + ".map";
     const float levelWidth =
         LoadMap(engine, scene, gResourcePath, levelMap, 1, &enemySprites);
+    const int mapStarCount =
+        CountValidComponents(scene.GetEntityManager().GetComponentStorage<
+                             ECSEngine::CollectibleComponent>());
+    const int enemyCount =
+        CountValidComponents(scene.GetEntityManager().GetComponentStorage<
+                             ECSEngine::EnemyComponent>());
+    const Platformer::MedalThresholds medalThresholds{
+        StarsNeeded(levelNumber), mapStarCount, mapStarCount + enemyCount};
 
     // stop climbing over the walls
     // player cannot go above row 3
@@ -626,6 +667,7 @@ std::shared_ptr<Scene> MakeLevelScene(EngineView& engine, int levelNumber, int g
     const ECSEngine::EntityID player = SetupPlayer(engine, scene);
     CreateScoreDisplay(engine, scene);
     const ECSEngine::EntityID totalText = CreateTotalDisplay(scene, grandTotal);
+    const ECSEngine::EntityID medalText = CreateMedalDisplay(scene);
     HandleCamera(scene, player);
 
     AddLevelBanner(engine, scene, levelNumber);
@@ -666,12 +708,14 @@ std::shared_ptr<Scene> MakeLevelScene(EngineView& engine, int levelNumber, int g
     systems.AddSystem(std::make_unique<ECSEngine::ParticleSystem<COMPONENTS>>());
     systems.AddSystem(std::make_unique<ECSEngine::ScoreSystem<COMPONENTS>>());
     systems.AddSystem(std::make_unique<TotalDisplaySystem>(grandTotal, totalText));
+    systems.AddSystem(
+        std::make_unique<MedalDisplaySystem>(medalText, medalThresholds));
     systems.AddSystem(std::make_unique<ECSEngine::CameraSystem<COMPONENTS>>());
     systems.AddSystem(MakePlayerAnimationSystem(engine));
     systems.AddSystem(std::make_unique<ECSEngine::SpawnSystem<COMPONENTS>>());
     systems.AddSystem(std::make_unique<DoorSystem>(
         levelNumber, StarsNeeded(levelNumber), grandTotal, particleSprites,
-        scene.GetShaderManager().GetShader("doorGlow")));
+        scene.GetShaderManager().GetShader("doorGlow"), medalThresholds, progress));
     systems.AddSystem(std::make_unique<ECSEngine::SpriteSystem<COMPONENTS>>(
         std::map<int, float>{{-2, 0.2f}, {-1, 0.5f}, {0, 0.8f}}));
     systems.AddSystem(std::make_unique<ECSEngine::TextSystem<COMPONENTS>>());
