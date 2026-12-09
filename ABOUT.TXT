@@ -1,6 +1,21 @@
-Implementation notes
---------------------
+Project overview
+----------------
+This is a three level 2D platformer built around the project's C++20 ECS engine and SFML 3.1.
+Scenes are full views with independent entity, system, shader, and camera state. They share the
+engine's render window and engine-level resource managers. Collect stars to unlock a level's
+door and progress through the levels. Entering the last level's exit returns to the title menu;
+there is no separate victory screen.
 
+Gameplay implementation notes
+-----------------------------
+- Wall jumps use coyote time: a wall jump remains available for 6 updates after leaving a wall.
+- If left and right are held together, the most recently pressed arrow determines movement.
+- Dashing while falling cancels the player's downward velocity.
+- Level 3 has multiple routes, including a more difficult lower cave route with additional stars.
+- Press D during gameplay to toggle collision box debug drawing.
+
+Implementation and specification notes
+--------------------------------------
 The game has three kinds of scenes: the main menu, one gameplay scene per
 level, and a pause scene. A level scene is added when a game starts or when
 the player enters a door. The pause scene is drawn over the level, which
@@ -12,15 +27,51 @@ door-glow.frag makes a door glow once it is unlocked.
 The background has three parallax layers (far, mid and near sky) that scroll
 at 0.2, 0.5 and 0.8 times the camera speed.
 
-Wall jumps use coyote time: a wall jump is still allowed for 6 updates after
-leaving a wall.
+- SpriteManager packs registered source rectangles into one texture atlas and returns stable
+  SpriteID indices. Sprites are held in a std::vector as in the assignment API.
+  GetSprite returns a reference into that vector, so registering another distinct
+  sprite may invalidate a previously returned reference. Keep SpriteIDs for long lived references.
+- SpriteSystem draws atlas backed vertices in batches by layer and shader. Layers draw in ascending
+  order, different shader batches in one layer are ordered by shader pointer. Use separate layers
+  when sprites need a guaranteed relative draw order. Screen space sprites skip camera transforms.
+  Parallax is horizontal and configured per layer: factor 1 follows the camera, factor 0 stays
+  fixed.
+- Shader effects are optional. If SFML shaders are unavailable, sprites still draw without them.
+- Particle emissions are queued during entity iteration and created afterward. Expired particles
+  and defeated enemies are removed after their storage loops to avoid invalidating iteration.
+- The map loader treats E as an enemy marker rather than a solid map tile. Static map collision
+  boxes are created from the map's type 2 dictionary entries.
+- GravityComponent::disabledTimer is reserved and is not currently used by GravitySystem.
 
-When left and right are both held, the most recently pressed arrow wins.
+Public API and resource contracts
+---------------------------------
+The public engine and platformer APIs are documented in their headers. Resource managers own
+registered resources; references and pointers returned by their getters are borrowed unless
+explicitly noted otherwise.
 
-Dashing while falling cancels downward velocity.
+SpriteManager (owned by ECSEngine) owns the atlas texture and sprite views. RegisterTexture returns
+a stable SpriteID. GetTexture returns a borrowed reference valid while the manager lives;
+GetSprite returns a borrowed vector element reference that may be invalidated by later sprite
+registration.
 
-Level 3 contains multiple paths; the bottom path into the cave with higher
-difficulty and more stars.
+ShaderManager (owned by each scene) owns its shaders. GetShader returns a borrowed pointer, or
+nullptr when the name is not registered. Use it only while that scene and its ShaderManager live.
+SpriteComponent::shader and SpawnComponent::spawnShader store such non-owning pointers.
+
+FontManager and SoundManager are owned by ECSEngine. GetFont returns a borrowed pointer or nullptr;
+GetSound returns a borrowed reference and throws for an unknown name. Both are valid while the
+engine-owned manager lives.
+
+Each scene owns its EntityManager, SystemManager, ShaderManager, and WindowManager. References
+returned by scene manager accessors are borrowed and valid while the scene exists. AddSystem
+transfers ownership of its unique_ptr to the SystemManager. A scene's WindowManager shares the
+engine's render window but maintains independent camera state; GetWindow returns a shared_ptr
+copy that keeps the window alive while held.
+
+Entity IDs may be reused after removal. Component references and entity iteration can be
+invalidated by manager mutations, so defer entity creation/removal until after an iteration.
+AddScene queues a scene until the next engine-loop iteration; PopScene removes the top scene
+immediately and requires a non-empty scene stack.
 
 AI assistance disclosure
 ------------------------
@@ -45,6 +96,42 @@ Reflection: This helped me understand how scenes stack, with escape pushing the 
 
 Pause over frozen level (AI_Log.md, line 395)
 Reflection: This was successful because the engine draws the scene below the pause scene without copying any draw code, so the level stays visible but frozen behind the pause box. It only needed a small flag on the scene and a way to mark draw systems, which kept the engine change clean and reusable for other scenes.
+
+Gameplay particles (AI_Log.md, line 523)
+Reflection: The AI helped me structure particles as ordinary entities with Location, Movement, Sprite and a lifetime component, so no special draw path was needed. The fade
+is computed from frames left, and expired particles are removed after the update loop so iteration is not invalidated. 
+
+Particle events in input, collision and doors (AI_Log.md, line 533)
+Reflection: Systems queue ParticleRequests during their entity loops and emit them afterward, because creating entities mid-iteration could invalidate references. That
+pattern was reused for jump, dash, landing, star pickup and door unlock. I can explain why the emit step is after the loop. 
+
+Collectible component (AI_Log.md, line 575)
+Reflection: This replaced the "has no InputComponent" check with CollectibleComponent, so only entities that opt in are bounced and collected, and points come from the
+component. The helper functions were small enough to unit test. 
+
+Layer and shader propagation to spawned stars (AI_Log.md, line 609)
+Reflection: This was a small change that carries the spawner's layer and shader into the star it creates, so spawned stars draw on the right layer with the pulsing shader.
+It is simple, and I verified it by checking that spawned stars pulse like placed ones.
+
+Player animation states and dash cooldown shader (AI_Log.md, line 636)
+Reflection: The system picks an animation from the player's state and only switches when the state changes, which avoids flicker and restarting the cycle every frame.
+It also drives flipX from velocity and tints the player with a shader while dash is on cooldown.
+
+Locked door display and door glow shader (AI_Log.md, line 678)
+Reflection: The AI helped with showing stars remaining on a locked door, removing the lock when the score is reached, and applying a glow shader to the door. The digit
+layout code is fiddly (hard coded offsets),
+
+Scene wiring: particle sprites, enemy sprites, enemy placement (AI_Log.md, line 705)
+Reflection: This was mostly boilerplate for registering sprite rects and building enemy entities in the level scene. It saved time, but sprite rectangles and collision
+boxes still had to be checked by hand against the sprite sheets. 
+
+Player controls: wall coyote time, newest arrow wins, dash cancel (AI_Log.md, line 737)
+Reflection: These changes made the controls forgiving: a wall jump stays available for 6 frames after leaving a wall, the most recently pressed arrow wins when both are held,
+and dashing while falling cancels downward velocity. The constants needed play-testing to feel right. 
+
+Regression tests (AI_Log.md, line 775)
+Reflection: The AI wrote tests for collision geometry, input helpers, camera tracking and star spawning. They check the pure helper functions rather than the full game, so
+they catch regressions in the math but not in gameplay feel.
 
 Team contributions
 ------------------
