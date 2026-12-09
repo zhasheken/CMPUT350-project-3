@@ -471,4 +471,321 @@ public:
 +    sprite.worldSpace = false;
 +    entities.AddComponent(box, sprite);
 ...
+
+ 
+**Prompt (reconstructed):** "Can you help me with the particles for issue #9? I need a component with a lifetime, a system that fades them out and removes them when they expire, and some way to emit a bunch at once."
+ 
+**Associated files:** engine/ParticleComponent.h, engine/ParticleSystem.h
+ 
+**Code provided:**
+ 
+`engine/ParticleSystem.h` (new file)
+ 
+```cpp
+struct ParticleRequest {
+    Point2D position{};
+    int count{};
+    SpriteComponent sprite{};
+    float directionRadians{};
+    float spreadRadians{};
+    float speed{};
+    int lifetimeFrames{};
+};
+ 
+namespace ParticleSystemDetail {
+ 
+inline std::uint8_t FadeAlpha(int framesLeft, int totalFrames) {
+    if (framesLeft <= 0 || totalFrames <= 0) {
+        return 0;
+    }
+    const int clampedFrames = std::min(framesLeft, totalFrames);
+    return static_cast<std::uint8_t>(
+        255.0f * static_cast<float>(clampedFrames) / static_cast<float>(totalFrames));
+}
+ 
+template <typename... Components>
+void UpdateParticles(EntityManager<Components...>& entities) {
+    // count down lifetimes, fade the tint alpha, remove expired particles after the loop
+    ...
+}
+ 
+}  // namespace ParticleSystemDetail
+ 
+template <typename... Components>
+void EmitParticles(EntityManager<Components...>& entities, const ParticleRequest& request) {
+    // one entity per particle: Location, Movement, Sprite, ParticleComponent
+    ...
+}
+```
+ 
+---
+ 
+# Particle events in input, collision and doors
+ 
+**Prompt (reconstructed):** "Can you help me add particles to the jump, landing and door opening code? I want to reuse the emit function from before."
+ 
+**Associated files:** engine/InputSystem.h, engine/CollisionSystem.h, platformer/DoorSystem.h
+ 
+**Code provided:**
+ 
+`engine/InputSystem.h`
+ 
+```diff
++            if (jumped && mParticleSprites.configured && collision != nullptr &&
++                entities.template HasComponent<LocationComponent>(id)) {
++                const Point2D feet = ParticleSystemDetail::FeetPosition(
++                    entities.template GetComponent<LocationComponent>(id), *collision);
++                particleRequests.push_back(ParticleSystemDetail::MakeRequest(
++                    feet, 5, mParticleSprites.dust,
++                    -ParticleSystemDetail::kPi / 2.0f,
++                    ParticleSystemDetail::kPi / 2.0f, 2.0f, 18));
++            }
+...
++        EmitParticleRequests(entities, particleRequests);
+```
+ 
+`engine/CollisionSystem.h`
+ 
+```diff
++                if (mParticleSprites.configured) {
++                    particleRequests.push_back(ParticleSystemDetail::MakeRequest(
++                        ParticleSystemDetail::FeetPosition(location, collision), 5,
++                        mParticleSprites.dust, -ParticleSystemDetail::kPi / 2.0f,
++                        ParticleSystemDetail::kPi / 2.0f, 2.0f, 18));
++                }
+...
++        EmitParticleRequests(entities, particleRequests);
+```
+ 
+`platformer/DoorSystem.h`
+ 
+```diff
++                    particleRequests.push_back(ECSEngine::ParticleSystemDetail::MakeRequest(
++                        ECSEngine::Point2D(doorArea.topLeft.x + doorArea.width / 2.0f,
++                                           doorArea.topLeft.y),
++                        18, mParticleSprites.starBurst,
++                        -ECSEngine::ParticleSystemDetail::kPi / 2.0f,
++                        ECSEngine::ParticleSystemDetail::kPi * 2.0f, 3.0f, 24));
+...
++        ECSEngine::EmitParticleRequests(entities, particleRequests);
+```
+ 
+---
+ 
+# Collectible component
+ 
+**Prompt:** "Can you help me with the collectible component for issue #10? Collision should use it instead of checking for no InputComponent, and stars should get it when they spawn."
+ 
+**Associated files:** engine/CollectibleComponent.h, engine/CollisionSystem.h, engine/SpawnSystem.h
+ 
+**Code provided:**
+ 
+`engine/CollisionSystem.h`
+ 
+```diff
++inline bool CanBeCollected(bool hasCollectible, bool hasCollision, bool hasLocation) {
++    return hasCollectible && hasCollision && hasLocation;
++}
+...
++inline float DynamicCollisionVelocity(float velocity, bool hasCollectible) {
++    return hasCollectible ? BounceVelocity(velocity) : 0.0f;
++}
+...
++                const CollectibleComponent& collectible =
++                    entities.template GetComponent<CollectibleComponent>(collectibleID);
++                toRemove.push_back(collectibleID);
++                entities.template GetComponent<ScoreComponent>(*scoreEntity).score +=
++                    collectible.points;
+```
+ 
+`engine/SpawnSystem.h`
+ 
+```diff
++    entities.AddComponent(starID, CollectibleComponent{});
+```
+ 
+---
+ 
+# Layer and shader propagation to spawned stars
+ 
+**Prompt:** "Spawned stars aren't getting the layer or shader from their spawner. Can you help me pass those through?"
+ 
+**Associated files:** engine/SpawnSystem.h, engine/SpawnComponent.h
+ 
+**Code provided:**
+ 
+`engine/SpawnSystem.h`
+ 
+```diff
+ struct SpawnRequest {
+     EntityID spawnerID;
+     SpriteID textureID;
++    sf::Shader* shader{};
++    int layer{};
+ };
+...
++    sprite.layer = request.layer;
++    sprite.shader = request.shader;
+...
++            pending.push_back(
++                {owner, spawner.spawnTextureID, spawner.spawnShader, spawner.spawnLayer});
+```
+ 
+---
+ 
+# Player animation states and dash cooldown shader
+ 
+**Prompt:** "Can you help me with the player animation states for issue #14, and a tint shader for when dash is on cooldown?"
+ 
+**Associated files:** engine/PlayerAnimationComponent.h, platformer/PlayerAnimationSystem.h
+ 
+**Code provided:**
+ 
+`platformer/PlayerAnimationSystem.h` 
+ 
+```cpp
+const ECSEngine::PlayerAnimationState nextState =
+    ECSEngine::PlayerAnimationSystemDetail::ChooseState(movement, collision, input);
+if (nextState != animation.state) {
+    SetStateAnimation(sprite, nextState);
+    animation.state = nextState;
+}
+ 
+if (nextState != ECSEngine::PlayerAnimationState::wallSlide) {
+    if (movement.velocity.x < -ECSEngine::PlayerAnimationSystemDetail::kWalkSpeedThreshold) {
+        sprite.flipX = true;
+    } else if (movement.velocity.x >
+               ECSEngine::PlayerAnimationSystemDetail::kWalkSpeedThreshold) {
+        sprite.flipX = false;
+    }
+}
+ 
+if (input.lastDash > 0 && mDashCooldownShader != nullptr) {
+    const float cooldown = static_cast<float>(input.lastDash) /
+                           static_cast<float>(ECSEngine::kDashInterval);
+    const auto green = static_cast<std::uint8_t>(255.0f - 120.0f * cooldown);
+    const auto blue = static_cast<std::uint8_t>(255.0f - 170.0f * cooldown);
+    sprite.shader = mDashCooldownShader;
+    sprite.tint = sf::Color(255, green, blue, 255);
+} else {
+    sprite.shader = nullptr;
+    sprite.tint = sf::Color::White;
+}
+```
+ 
+---
+ 
+# Locked door display and door glow shader
+ 
+**Prompt:** "Can you help me with the locked door? It should show how many stars are left, then unlock and glow once you have enough. I just need help with the shader"
+ 
+**Associated files:** platformer/DoorSystem.h, assets/shaders/
+ 
+**Code provided:**
+ 
+`platformer/DoorSystem.h`
+ 
+```diff
++    // locked doors show the stars left
++    if (!doorComponent.isOpen && levelScore < mStarsNeeded) {
++        ShowStarsLeft(entities, doorComponent, mStarsNeeded - levelScore);
++        continue;
++    }
++
++    // enough stars removes the lock
++    if (!doorComponent.isOpen) {
++        UnlockDoor(entities, doorComponent);
++        entities.GetComponent<ECSEngine::SpriteComponent>(door).shader = mDoorGlowShader;
++        ...
++    }
+```
+ 
+---
+ 
+# Scene wiring: particle sprites, enemy sprites, enemy placement
+ 
+**Prompt:** "I doing Scenes.cpp setup for the particle sprites, the enemy sprites and placing enemies from the map code is a bit confusing can you point out what I'm doing wrong?"
+ 
+**Associated files:** platformer/Scenes.cpp
+ 
+**Code provided:**
+ 
+`platformer/Scenes.cpp`
+ 
+```cpp
+ECSEngine::ParticleSprites MakeParticleSprites(EngineView& engine) {
+    ...
+    sprites.dust.textureID = dustID;
+    sprites.dust.bounds = ECSEngine::Rect{ECSEngine::Point2D(-12.0f, -8.0f), 24.0f, 8.0f};
+    sprites.dust.worldSpace = true;
+    sprites.dust.layer = 2;
+    ...
+}
+ 
+ECSEngine::EnemySpriteSet RegisterEnemySprites(EngineView& engine) {
+    ...
+}
+ 
+void AddEnemy(Scene& scene, float x, float y, float width, float height,
+              ECSEngine::Rect collisionBox, const ECSEngine::EnemySpriteSet& enemySprites) {
+    ...
+}
+```
+ 
+---
+ 
+# Player controls: wall coyote time, newest arrow wins, dash cancel
+ 
+**Prompt:** "Can you help me tweak the player controls? Wall jumping feels too strict, holding both arrows is weird, and dashing while falling feels off, here's what I have right now."
+ 
+**Associated files:** engine/InputSystem.h, engine/InputComponent.h
+ 
+**Code provided:**
+ 
+`engine/InputSystem.h`
+ 
+```diff
++inline constexpr int kWallCoyoteFrames = 6;
+...
++    // both held, newest press wins
++    if (left && right) {
++        return input.lastHorizontalPress;
++    }
+...
++            // remember the wall briefly
++            const bool onWall =
++                collision != nullptr && (collision->onLeftWall || collision->onRightWall);
++            if (onGround) {
++                input.wallCoyote = 0;
++            } else if (onWall && movement.velocity.y > 0.0f) {
++                input.wallCoyote = kWallCoyoteFrames;
++                input.wallSide = collision->onLeftWall ? -1 : 1;
++            } else if (input.wallCoyote > 0) {
++                --input.wallCoyote;
++            }
+...
++                // stop falling when dashing
++                if (movement.velocity.y > 0.0f) {
++                    movement.velocity.y = 0.0f;
++                }
+```
+ 
+---
+ 
+# Regression tests
+ 
+**Prompt:** "Can you help me write tests for the collision, input, camera and star spawn helpers in EngineTest.cpp?"
+ 
+**Associated files:** engine/EngineTest.cpp
+ 
+**Code provided:**
+ 
+`engine/EngineTest.cpp`
+ 
+```cpp
+void TestCollisionGeometry() { ... }  // WorldBox, Overlaps, ResolveOverlap, star bounce
+void TestInputHelpers() { ... }       // acceleration, speed cap, press/release edges, dash direction
+void TestCameraHelpers() { ... }      // soft/hard tracking, shake alternation and expiry
+void TestSpawnStar() { ... }          // star spawn position, gravity, sprite, fixed speed
+```
 ```
