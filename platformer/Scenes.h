@@ -46,6 +46,9 @@ std::shared_ptr<Scene> MakePauseScene(ECSEngine::EngineView<COMPONENTS>& engine)
 
 std::shared_ptr<Scene> MakeMenuScene(EngineView& engine);
 std::shared_ptr<Scene> MakeLevelScene(EngineView& engine, int levelNumber, int grandTotal);
+
+// shown after beating the last level
+std::shared_ptr<Scene> MakeEndScene(EngineView& engine, int totalScore);
 float LoadMap(EngineView& engine, Scene& scene, const std::string& resourcePath,
               const std::string& mapFile, int layer,
               const ECSEngine::EnemySpriteSet* enemySprites = nullptr);
